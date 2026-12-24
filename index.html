@@ -92,6 +92,7 @@
           </button>
         </nav>
         <div class="header-actions">
+          <button id="motion" aria-label="Pause animations" title="Pause animations">Ⅱ</button>
           <button
             id="theme"
             aria-label="Toggle dark mode"
@@ -106,6 +107,9 @@
     <main>
       <section id="overview" data-page="home">
         <section class="hero">
+          <div class="stage" data-scene="shuttle" aria-hidden="true"></div>
+          <div class="lanes" aria-hidden="true"><i></i><i></i><i></i></div>
+          <div class="orbit" aria-hidden="true"></div>
           <img class="flight" fetchpriority="high" loading="eager" src="flight.svg" alt="" />
           <small>BADMINTON / SHUTTLERHUB</small>
           <h1>Match centre<span>.</span></h1>
@@ -113,6 +117,11 @@
           <div class="actions">
             <button id="watch" data-view="matches">View matches →</button>
             <button data-view="create" data-admin hidden>＋ New match</button>
+          </div>
+          <div class="scene-switch" role="group" aria-label="3D preview" hidden>
+            <button data-model="shuttle" aria-pressed="true">Shuttle</button>
+            <button data-model="smash" aria-pressed="false">Smash</button>
+            <button data-model="court" aria-pressed="false">Court</button>
           </div>
         </section>
         <div class="metrics">
@@ -312,11 +321,17 @@
         <div id="history" class="grid"></div>
       </section>
       <section hidden data-page="rankings">
-        <div class="section-heading"><h2>Player rankings</h2></div>
+        <div class="spotlight"><div><small>SHUTTLERHUB / LEADERBOARD</small><h2>Player rankings</h2><p>Standings based on public match wins.</p></div>
+ <div class="stage" data-scene="podium" aria-hidden="true"><svg aria-hidden="true" viewBox="0 0 24 24">
+              <path d="M3 21V10h6v11zM9 21V3h6v18zM15 21V7h6v14z" /></svg></div></div>
         <div id="rankings"></div>
       </section>
       <section hidden data-page="tournaments">
-        <div class="section-heading"><h2>Tournaments</h2></div>
+        <div class="spotlight"><div><small>SHUTTLERHUB / CUPS</small><h2>Tournaments</h2><p>Follow the draw from first round to final.</p></div>
+ <div class="stage" data-scene="trophy" aria-hidden="true"><svg aria-hidden="true" viewBox="0 0 24 24">
+              <path
+                d="M6 3h12v5a6 6 0 0 1-12 0zM6 5H2q0 7 5 7M18 5h4q0 7-5 7M12 14v6M8 21h8"
+              /></svg></div></div>
         <section class="panel" data-admin hidden>
           <h3>Create knockout cup</h3>
           <form id="cupForm">
@@ -353,3 +368,4 @@
     </script>
   </body>
 </html>
+

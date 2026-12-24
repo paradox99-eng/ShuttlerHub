@@ -1,3 +1,4 @@
+import { syncScene, scoreMotion, announce } from "./motion.js";
 const { createClient } = window.supabase;
 const db = createClient(
   "https://frycdpwdfdmyqxjoxamf.supabase.co",
@@ -126,6 +127,7 @@ overlay.addEventListener("close", () => {
     focusMatch = null;
     document.querySelector("main").append(notice);
     board.replaceChildren();
+    syncScene();
   }
 });
 function openBoard(m) {
@@ -133,6 +135,7 @@ function openBoard(m) {
   board.replaceChildren(card(m, true));
   if (!overlay.open) overlay.showModal();
   tickTimers();
+  syncScene();
 }
 function timerKey(m, s) {
   return m.id + ":" + s.interval.key + ":" + m.points.join("");
@@ -168,7 +171,12 @@ function card(m, expanded = false) {
           ? "GAME POINT"
           : "GAME " + Math.min(s.games.length + 1, m.best_of),
   );
+  const deuce = !s.winner && s.a >= 20 && s.a === s.b;
+  if (deuce)
+    status.textContent = s.a === 29 ? "29 ALL · SUDDEN DEATH" : "DEUCE";
   status.className = "match-status";
+  if (deuce || s.gamePoint) status.classList.add("clutch");
+  if (s.winner) c.classList.add("complete");
   c.append(status);
   let line = el("div", "");
   line.className = "score";
@@ -221,6 +229,13 @@ function card(m, expanded = false) {
     c.append(
       el("b", "Winner: " + (s.winner === 1 ? m.team_a : m.team_b).join(" / ")),
     );
+  if (expanded && s.winner) {
+    const award = el("div", "");
+    award.className = "stage award";
+    award.dataset.scene = "trophy";
+    award.setAttribute("aria-hidden", "true");
+    c.append(award);
+  }
   if (s.interval && admin) {
     let k = timerKey(m, s),
       t = el("div", "");
@@ -273,6 +288,27 @@ function card(m, expanded = false) {
     el("p", "Points won: " + s.totals.join(" – ")),
     el("p", "Longest streak: " + s.longest.join(" – ")),
   );
+  const bar = el("div", "");
+  bar.className = "point-share";
+  const total = s.totals[0] + s.totals[1];
+  bar.style.setProperty(
+    "--share",
+    (total ? (s.totals[0] * 100) / total : 50) + "%",
+  );
+  bar.setAttribute("aria-hidden", "true");
+  stats.append(bar);
+  if (expanded && !s.winner && s.server) {
+    const court = el("div", "");
+    court.className = "stage serve-map";
+    court.dataset.scene = "service";
+    court.dataset.serve = [
+      s.server,
+      (s.server === 1 ? s.a : s.b) % 2,
+      m.format,
+    ].join("-");
+    court.setAttribute("aria-hidden", "true");
+    stats.append(court);
+  }
   c.append(stats);
   if (admin) {
     let n = el("nav", "");
@@ -314,6 +350,11 @@ function tickTimers() {
       state = timerState(k, duration),
       sec = Math.ceil(state.remaining / 1000),
       clock = Math.floor(sec / 60) + ":" + String(sec % 60).padStart(2, "0");
+    e.style.setProperty(
+      "--time",
+      (state.remaining / (duration * 1000)) * 360 + "deg",
+    );
+    e.dataset.mode = state.mode;
     e.textContent =
       state.mode === "idle"
         ? duration === 60
@@ -466,6 +507,7 @@ async function load() {
     if (target?.textContent === active.textContent)
       target.focus({ preventScroll: true });
   }
+  scoreMotion(matches, score);
   if (admin)
     for (const t of cups)
       if (await advanceCup(t, matches)) {
@@ -653,6 +695,7 @@ $("create").onsubmit = (e) => {
     await load();
     navigate("matches");
     say("Match created.");
+    announce("MATCH READY", names.slice(0, n), names.slice(n));
   });
 };
 const pages = [
@@ -675,6 +718,7 @@ function showView(view) {
     if (e.dataset.view === view) e.setAttribute("aria-current", "page");
     else e.removeAttribute("aria-current");
   });
+  syncScene();
 }
 function navigate(view) {
   location.hash = view;
@@ -807,6 +851,8 @@ function renderCups(matches, cups) {
     for (let x of bracketPlan(t, matches)) {
       let n = el("div", "");
       n.className = "bracket-slot";
+      n.dataset.round = x.r;
+      if (x.count === 1) n.classList.add("final-slot");
       n.append(
         el("small", x.count === 1 ? "Final" : "Round " + x.r),
         el("p", (x.a || "TBD") + " vs " + (x.b || "TBD")),
@@ -822,11 +868,16 @@ function renderCups(matches, cups) {
               : s.a + " – " + s.b,
           ),
         );
+        if (s.winner) n.classList.add("decided");
         let b = el("button", "Scoreboard");
         b.onclick = () => openBoard(x.match);
         n.append(b);
       }
       grid.append(n);
+    }
+    for (const node of grid.children) {
+      if (node.previousElementSibling?.dataset.round !== node.dataset.round)
+        node.classList.add("round-start");
     }
     a.append(grid);
     box.append(a);
@@ -930,6 +981,11 @@ function renderProfiles(matches) {
       el("p", p.played + " played · " + (p.played - p.wins) + " losses"),
       el("h4", "Head to head"),
     );
+    const meter = el("div", "");
+    meter.className = "win-rate";
+    meter.style.setProperty("--share", (p.wins * 100) / p.played + "%");
+    meter.setAttribute("aria-hidden", "true");
+    d.querySelector("h4").before(meter);
     for (let [o, v] of p.opponents)
       d.append(el("p", o + " · " + v[1] + " wins / " + v[0] + " meetings"));
     box.append(d);

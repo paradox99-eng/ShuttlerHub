@@ -29,10 +29,19 @@ const vendor = await publishScripts([
   sdk + "supabase.js",
   sdk + "591.supabase.js",
 ]);
-const app = await publishScripts(["app.js", "scoring.js"]);
+const app = await publishScripts([
+  "app.js",
+  "scoring.js",
+  "motion.js",
+  "arena.js",
+  "node_modules/three/build/three.module.min.js",
+  "node_modules/three/LICENSE",
+]);
 
 // Ship the complete first screen in one compressed response.
-const css = await readFile("style.css", "utf8");
+const css =
+  (await readFile("style.css", "utf8")) +
+  (await readFile("motion.css", "utf8"));
 const shuttle = await readFile("flight.svg", "base64");
 const page = (await readFile("index.html", "utf8"))
   .replace(
@@ -45,5 +54,9 @@ const page = (await readFile("index.html", "utf8"))
   )
   .replace('src="/supabase.js"', 'src="' + vendor + '/supabase.js"')
   .replace('src="app.js"', 'src="' + app + '/app.js"')
+  .replace(
+    "</head>",
+    '<link rel="modulepreload" href="' + app + '/motion.js" /></head>',
+  )
   .replace('href="scoring.js"', 'href="' + app + '/scoring.js"');
 await writeFile("dist/index.html", page);

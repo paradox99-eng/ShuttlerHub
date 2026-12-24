@@ -13,3 +13,7 @@ Install Python Playwright and Chromium with `python -m pip install playwright` a
 ## Deployment
 
 Vercel runs the scoring tests and publishes only dist. The service worker provides an offline message. Scoring requires connectivity. Interval timers are stored on the admin's device. Updates use Supabase Realtime with a 15-second polling fallback. Opening serve is unknown until a point is recorded.
+
+## Motion
+
+Run `python tests/motion.py` after building to check the 3D scenes and static fallback. The test uses Playwright with software WebGL and the same mock data. The home scene switches between Shuttle, Smash and Court. Drag to rotate, or pause animations from the header. System reduced motion and data saver skip the 3D import. The app renders one visible scene at a time and keeps the scoring logic independent of the renderer.
