@@ -1,0 +1,6 @@
+create or replace function private.valid_score(points int[], best_of int) returns boolean language plpgsql immutable set search_path='' as $$ declare p int; a int:=0; b int:=0; wa int:=0; wb int:=0; begin if points is null or cardinality(points)>177 or best_of not in (1,3) then return false; end if; foreach p in array points loop if p is null or p not in (1,2) or greatest(wa,wb)>best_of/2 then return false; end if; if p=1 then a:=a+1; else b:=b+1; end if; if greatest(a,b)>=21 and (abs(a-b)>=2 or greatest(a,b)=30) then if a>b then wa:=wa+1; else wb:=wb+1; end if; a:=0;b:=0; end if; end loop; return true; end $$;
+revoke all on function private.valid_score(int[],int) from public;
+grant execute on function private.valid_score(int[],int) to authenticated;
+alter table public.matches add constraint valid_match_score check (private.valid_score(points,best_of));
+alter table public.matches add constraint distinct_team_names check (array_position(team_a,null) is null and array_position(team_b,null) is null and not (team_a && team_b));
+create unique index players_unique_name on public.players(lower(trim(name)));
