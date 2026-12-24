@@ -1,4 +1,4 @@
-const CACHE = "shuttlerhub-shell-v5";
+const CACHE = "shuttlerhub-shell-v6";
 self.addEventListener("install", (e) =>
   e.waitUntil(
     caches.open(CACHE).then((c) => c.addAll(["/offline.html", "/icon.svg"])),
@@ -19,6 +19,10 @@ self.addEventListener("activate", (e) =>
   ),
 );
 self.addEventListener("fetch", (e) => {
+  if (e.request.url === self.location.origin + "/icon.svg") {
+    e.respondWith(caches.match("/icon.svg").then(icon => icon || fetch(e.request)));
+    return;
+  }
   if (e.request.mode === "navigate")
     e.respondWith(fetch(e.request).catch(() => caches.match("/offline.html")));
 });
