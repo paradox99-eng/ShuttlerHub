@@ -1,0 +1,70 @@
+import http.server,threading
+threading.Thread(target=http.server.HTTPServer(("127.0.0.1",8080),__import__("functools").partial(http.server.SimpleHTTPRequestHandler,directory="dist")).serve_forever,daemon=True).start()
+from playwright.sync_api import sync_playwright
+w=sync_playwright().start()
+browser=w.chromium.launch(executable_path=__import__('os').getenv('CHROMIUM_PATH'))
+p=browser.new_page(viewport={'width':390,'height':840},service_workers='block',reduced_motion='reduce')
+p.set_default_timeout(6000)
+p.on('pageerror',lambda e: print('ERROR',e))
+p.route('**/supabase.js',lambda r:r.fulfill(path='tests/mock.js',content_type='application/javascript',headers={'access-control-allow-origin':'*'}))
+p.goto('http://127.0.0.1:8080/')
+p.wait_for_timeout(250)
+def resize(n):p.set_viewport_size({'width':n,'height':900})
+resize(1360)
+resize(360)
+click=p.click
+fill=p.fill
+nav=lambda v:click('nav [data-view='+v+']')
+def fits():
+ assert p.evaluate('document.documentElement.scrollWidth<=innerWidth')
+assert not p.locator('.point-button').count()
+for n in [320,390,768,920,1360]:
+ resize(n)
+ for v in ['matches','history','tournaments','rankings','home']:
+  nav(v);fits()
+resize(360)
+click('#theme');p.reload();p.wait_for_selector('#featured article')
+assert p.get_attribute('html','data-theme')=='dark'
+click('#theme')
+click('#login');fill('#email','test@example.com');click('#sendButton');fill('#otp','11111111');click('#verifyButton')
+assert p.inner_text('#authStatus')=='Bad code'
+fill('#otp','01234567');click('#verifyButton')
+nav('matches')
+for b in ['Start timer','Pause','Resume','Stop timer','Restart']:
+ click('#live button:text-is("'+b+'")')
+p.reload();p.wait_for_selector('#login');click('#login');fill('#email','test@example.com');click('#sendButton');fill('#otp','01234567');click('#verifyButton');nav('matches');assert 'Pause' in p.inner_text('#live')
+click('#live summary')
+click('#live .board-expand')
+click('dialog[open] .point-button >> nth=1')
+assert p.inner_text('dialog[open] .score strong >> nth=1')=='1'
+click('dialog[open] button:text-is("Undo")')
+assert 'Pause' in p.inner_text('dialog[open]')
+click('dialog[open] .board-expand')
+assert p.locator('#live details[open]').count()
+for n in [320,390,768,920,1100,1360]:
+ resize(n);fits()
+ a,b=p.locator('#live .point-button').all()
+ assert a.bounding_box()['y']==b.bounding_box()['y']
+resize(360)
+click('#live button:text-is("Unpublish")');click('#live button:text-is("Publish")')
+nav('players');fill('#playerName','Ankit');click('#player button')
+nav('create');fill('#matchName','Test');p.select_option('#a1','1');p.select_option('#b1','1');click('#create button')
+assert 'distinct' in p.inner_text('#notice')
+p.select_option('#b1','2');click('#create button')
+assert p.locator('#live article').count()==2
+nav('create');p.select_option('#format','doubles');p.select_option('#a2','0');p.select_option('#b2','3');click('#create button')
+assert p.locator('#live article').count()==3
+nav('tournaments');fill('#cupName','Club')
+for i in [2,1,4,3]:click('#cupPlayers input >> nth='+str(i))
+click('#cupForm button')
+assert p.evaluate('state.tournaments[0].entrants')==['Dev','Aarav','Ziya','Karan']
+p.wait_for_timeout(450)
+assert p.locator('#cups button').count()==2
+p.evaluate('state.matches.slice(0,2).forEach(m=>m.points=Array(21).fill(1));reloadData()')
+p.wait_for_timeout(550)
+assert p.locator('#cups button').count()==3
+click('#cups button >> nth=2');p.keyboard.press('Escape')
+click('#login');p.wait_for_timeout(100)
+assert not p.locator('.point-button').count()
+print('PASS')
+browser.close()

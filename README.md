@@ -1,5 +1,15 @@
 # ShuttlerHub
 
-Badminton match management and live scoring with Supabase email OTP authentication.
+A mobile badminton scoreboard in HTML, CSS and JavaScript. Spectators see published matches, results, knockout cups and rankings. Supabase email OTP and database policies restrict management to admins.
 
-Development in progress.
+## Local setup
+
+Use Node 22 or later. Run `npm ci`, `npm test`, then `npm run build`. Serve the built directory with `python -m http.server 8000 --directory dist`. The built app uses the live backend. Avoid changing real scores during testing.
+
+## Browser checks
+
+Install Python Playwright and Chromium with `python -m pip install playwright` and `python -m playwright install chromium`. After building, run `python tests/browser.py` from the repository root. This intercepts the client script with an in-memory test double, so no email or match data reaches Supabase. Optionally set CHROMIUM_PATH to use an installed Chromium binary.
+
+## Deployment
+
+Vercel runs the scoring tests and publishes only dist. The service worker provides an offline message. Scoring requires connectivity. Interval timers are stored on the admin's device. Updates use Supabase Realtime with a 15-second polling fallback. Opening serve is unknown until a point is recorded.

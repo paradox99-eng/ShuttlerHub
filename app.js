@@ -1,45 +1,902 @@
-import {createClient} from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/+esm';
-const db=createClient('https://frycdpwdfdmyqxjoxamf.supabase.co','sb_publishable_M8llwmYNYeUUv_luk0Q0JQ_BZelRcc_');
-const $=id=>document.getElementById(id);let admin=false,busy=false,roster=[];
-function check(r){if(r.error)throw r.error;return r.data}
-let noticeTimer;function say(s){$('notice').textContent=s;clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>$('notice').textContent='',4500)}
-async function run(fn){if(busy)return;busy=true;try{await fn()}catch(e){say(e.message||String(e))}finally{busy=false}}
-import {matchState as score} from './scoring.js';
-function el(tag,t){let e=document.createElement(tag);e.textContent=t;return e}
-function btn(t,fn){let e=el('button',t);e.onclick=()=>run(fn);return e}
-async function update(m,p){let points=p===0?m.points.slice(0,-1):[...m.points,p];let r=check(await db.from('matches').update({points}).eq('id',m.id).eq('points','{'+m.points.join(',')+'}').select('id'));if(!r.length)throw Error('Score changed; refresh and retry.');await load()}
-let focusMatch=null;const timers=new Map();let overlay=document.createElement('dialog');overlay.className='score-overlay';document.body.append(overlay);overlay.addEventListener('close',()=>{focusMatch=null});function openBoard(m){focusMatch=m.id;overlay.replaceChildren(card(m,true));if(!overlay.open)overlay.showModal();tickTimers()}
-function timerKey(m,s){return m.id+':'+s.interval.key+':'+m.points.join('')}
-function card(m,expanded=false){let s=score(m),c=el('article','');c.className='match-card';let head=el('div','');head.className='match-head';head.append(el('small',m.format+' · Best of '+m.best_of+(m.published?' · Public':' · Private')));let expand=el('button',expanded?'Close ×':'Full screen ↗');expand.className='board-expand';expand.onclick=()=>expanded?overlay.close():openBoard(m);head.append(expand);c.append(head,el('h3',m.name));let status=el('p',s.winner?'MATCH COMPLETE':s.matchPoint?'MATCH POINT':s.gamePoint?'GAME POINT':'GAME '+Math.min(s.games.length+1,m.best_of));status.className='match-status';c.append(status);let line=el('div','');line.className='score';for(let [i,team,n] of [[1,m.team_a,s.a],[2,m.team_b,s.b]]){let x=el('div','');x.className='score-team';let name=el('span',team.join(' / '));name.className='score-name';x.append(name,el('strong',n));if(!s.winner){let serving=s.server===i;let service=el('small',serving?'Serving · '+(n%2?'Left':'Right')+' court':s.server?'Receiving':'Awaiting serve');service.className='service-label'+(serving?' is-serving':'');x.append(service)}if(admin&&!s.winner){let b=btn('+1 point',()=>update(m,i));b.className='point-button';x.append(b)}line.append(x)}c.append(line,el('p','Games: '+s.wa+' – '+s.wb+' | '+s.games.map(g=>g.join('–')).join(', ')));if(!s.winner&&!s.server)c.append(el('small','Opening server not recorded'));if(s.winner)c.append(el('b','Winner: '+(s.winner===1?m.team_a:m.team_b).join(' / ')));if(s.interval){let k=timerKey(m,s),t=el('div','');t.className='interval-box';let label=el('span',s.interval.seconds===60?'11-point interval · 60 sec':'Between games · 120 sec');label.dataset.timer=k;label.dataset.duration=String(s.interval.seconds);t.append(label);if(admin){let controls=el('div','');controls.className='timer-controls';let b=el('button','Start timer'),stop=el('button','Stop timer');b.dataset.timerAction=k;stop.dataset.timerStop=k;stop.className='timer-stop';b.onclick=()=>{let current=timerState(k,s.interval.seconds);if(current.mode==='running')timers.set(k,{mode:'paused',remaining:current.remaining});else timers.set(k,{mode:'running',end:Date.now()+(current.mode==='paused'?current.remaining:s.interval.seconds*1000)});tickTimers()};stop.onclick=()=>{timers.set(k,{mode:'stopped'});tickTimers()};controls.append(b,stop);t.append(controls)}c.append(t)}let stats=el('details','');stats.append(el('summary','Match statistics'),el('p','Total rallies: '+(s.totals[0]+s.totals[1])),el('p','Points won: '+s.totals.join(' – ')),el('p','Longest streak: '+s.longest.join(' – ')));c.append(stats);if(admin){let n=el('nav','');if(m.points.length&&!(m.tournament_id&&s.winner))n.append(btn('Undo',()=>update(m,0)));n.append(btn(m.published?'Unpublish':'Publish',async()=>{check(await db.from('matches').update({published:!m.published}).eq('id',m.id));await load()}));c.append(n)}return c}
-function timerState(k,duration,now=Date.now()){let t=timers.get(k);if(!t)return {mode:'idle',remaining:duration*1000};if(t.mode==='running'){let remaining=Math.max(0,t.end-now);if(!remaining){timers.set(k,{mode:'complete'});return {mode:'complete',remaining:0}}return {mode:'running',remaining}}return {mode:t.mode,remaining:t.remaining||0}}
-function tickTimers(){document.querySelectorAll('[data-timer]').forEach(e=>{let k=e.dataset.timer,duration=Number(e.dataset.duration),state=timerState(k,duration),sec=Math.ceil(state.remaining/1000),clock=Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0');e.textContent=state.mode==='idle'?(duration===60?'11-point interval · 60 sec':'Between games · 120 sec'):state.mode==='running'?'Interval · '+clock:state.mode==='paused'?'Paused · '+clock:state.mode==='stopped'?'Interval stopped':'Interval complete';let wrap=e.parentElement,b=wrap.querySelector('[data-timer-action]'),stop=wrap.querySelector('[data-timer-stop]');if(b)b.textContent=state.mode==='running'?'Pause':state.mode==='paused'?'Resume':state.mode==='idle'?'Start timer':'Restart';if(stop)stop.hidden=!['running','paused'].includes(state.mode)})}setInterval(tickTimers,250);
-async function load(){let matches=check(await db.from('matches').select('*').order('created_at',{ascending:false}));$('live').replaceChildren();$('history').replaceChildren();if(focusMatch){let m=matches.find(x=>x.id===focusMatch);if(m)overlay.replaceChildren(card(m,true));else overlay.close()}let ranks=new Map();for(let m of matches){let s=score(m);$(s.winner?'history':'live').append(card(m));if(s.winner&&m.published)for(let [team,win] of [[m.team_a,s.winner===1],[m.team_b,s.winner===2]])for(let n of team){let r=ranks.get(n)||[0,0];r[0]++;if(win)r[1]++;ranks.set(n,r)}}for(let id of ['live','history'])if(!$(id).children.length)$(id).append(el('p','No matches yet.'));$('rankings').replaceChildren(...[...ranks].sort((a,b)=>b[1][1]-a[1][1]).map(([n,r],i)=>el('p',(i+1)+'. '+n+' — '+r[1]+' wins / '+r[0]+' matches')));$('statLive').textContent=matches.filter(m=>!score(m).winner).length;$('statHistory').textContent=matches.filter(m=>score(m).winner).length;$('statRank').textContent=ranks.size;if(!ranks.size)$('rankings').textContent='Rankings appear after completed matches.';if(admin){roster=check(await db.from('players').select('*').order('name'));$('roster').textContent=roster.map(p=>p.name).join(' · ')||'No players yet.';for(let id of ['a1','a2','b1','b2']){let old=$(id).value;$(id).replaceChildren(new Option('Choose player',''),...roster.map(p=>new Option(p.name,p.id)));$(id).value=old}}tickTimers();await renderCups(matches);renderProfiles(matches);}
-async function session(){let u=(await db.auth.getUser()).data.user;admin=false;if(u)admin=check(await db.rpc('is_shuttlerhub_admin'));$ ('auth').hidden=true;document.querySelectorAll('[data-admin]').forEach(e=>e.hidden=!admin);showView(location.hash.slice(1)||'home');$('login').textContent=u?'Sign out':'Admin login';await load()}
-$('login').onclick=()=>run(async()=>{if((await db.auth.getSession()).data.session){check(await db.auth.signOut());await session()}else {showView('home');$('auth').hidden=!$('auth').hidden;if(!$('auth').hidden)$('auth').scrollIntoView({block:'start',behavior:'smooth'})}});
-let resendUntil=0;
-function authMessage(message,error=false){$('authStatus').textContent=message;$('authStatus').dataset.error=String(error)}
-function authStep(verify){$('send').hidden=verify;$('verify').hidden=!verify;$('authStep').textContent='ADMIN ACCESS · STEP '+(verify?'2':'1')+' OF 2';$('authTitle').textContent=verify?'Check your inbox.':'Welcome back.';$('authDescription').textContent=verify?'Enter the eight-digit code sent to '+$('email').value.trim()+'.':'Enter your administrator email to receive a secure sign-in code.';authMessage('');if(verify)$('otp').focus()}
-function resendTimer(){let left=Math.max(0,Math.ceil((resendUntil-Date.now())/1000));$('resend').disabled=left>0;$('resend').textContent=left?'Resend in '+left+'s':'Resend code'}
-async function sendCode(){if(busy)return;busy=true;$('sendButton').disabled=true;$('sendButton').textContent='Sending…';try{check(await db.auth.signInWithOtp({email:$('email').value.trim(),options:{shouldCreateUser:false}}));authStep(true);resendUntil=Date.now()+60000;resendTimer();authMessage('Verification code sent.')}catch(e){authMessage(e.message||'Unable to send code. Try again.',true)}finally{busy=false;$('sendButton').disabled=false;$('sendButton').textContent='Send verification code →'}}
-$('send').onsubmit=e=>{e.preventDefault();sendCode()};
-$('resend').onclick=()=>{if(Date.now()>=resendUntil)sendCode()};
-$('changeEmail').onclick=()=>{if(!busy){$('otp').value='';authStep(false);$('email').focus()}};
-$('closeAuth').onclick=()=>{if(!busy)$('auth').hidden=true};
-setInterval(resendTimer,1000);
-$('verify').onsubmit=async e=>{e.preventDefault();if(busy)return;busy=true;$('verifyButton').disabled=true;$('verifyButton').textContent='Verifying…';try{check(await db.auth.verifyOtp({email:$('email').value.trim(),token:$('otp').value.trim(),type:'email'}));await session();$('otp').value='';authStep(false);say(admin?'Signed in as administrator.':'No administrator access.')}catch(e){authMessage(e.message||'Verification failed.',true)}finally{busy=false;$('verifyButton').disabled=false;$('verifyButton').textContent='Verify & sign in →'}};
-$('player').onsubmit=e=>{e.preventDefault();run(async()=>{check(await db.from('players').insert({name:$('playerName').value.trim()}));$('playerName').value='';await load()})};
-$('format').onchange=()=>{for(let id of ['a2label','b2label'])$(id).hidden=$('format').value==='singles'};
-$('create').onsubmit=e=>{e.preventDefault();run(async()=>{let doubles=$('format').value==='doubles',ids=(doubles?['a1','a2','b1','b2']:['a1','b1']).map(id=>$(id).value);if(ids.some(x=>!x)||new Set(ids).size!==ids.length)throw Error('Choose distinct players.');let names=ids.map(id=>roster.find(p=>p.id===id).name),n=doubles?2:1;check(await db.from('matches').insert({name:$('matchName').value.trim(),format:$('format').value,best_of:Number($('best').value),team_a:names.slice(0,n),team_b:names.slice(n),published:$('publish').checked}));await load();navigate('matches');say('Match created.')})};
-const pages=['home','players','create','matches','history','rankings','tournaments'];
-function showView(view){if(!pages.includes(view)||(!admin&&['players','create'].includes(view)))view='home';document.querySelectorAll('[data-page]').forEach(e=>e.hidden=e.dataset.page!==view);$('admin').hidden=!admin||!['players','create'].includes(view);document.querySelectorAll('.navigation [data-view]').forEach(e=>{if(e.dataset.view===view)e.setAttribute('aria-current','page');else e.removeAttribute('aria-current')});}
-function navigate(view){location.hash=view;showView(view);$('auth').hidden=true;window.scrollTo(0,0)}
-document.querySelectorAll('[data-view]').forEach(e=>e.onclick=()=>navigate(e.dataset.view));window.addEventListener('hashchange',()=>showView(location.hash.slice(1)));
-let theme='light';try{theme=localStorage.getItem('shuttlerhub-theme')||'light'}catch{}function applyTheme(){document.documentElement.dataset.theme=theme;$('theme').textContent=theme==='dark'?'☀':'◐';$('theme').setAttribute('aria-pressed',String(theme==='dark'))}applyTheme();$('theme').onclick=()=>{theme=theme==='dark'?'light':'dark';applyTheme();try{localStorage.setItem('shuttlerhub-theme',theme)}catch{}};showView('home');
+const { createClient } = window.supabase;
+const db = createClient(
+  "https://frycdpwdfdmyqxjoxamf.supabase.co",
+  "sb_publishable_M8llwmYNYeUUv_luk0Q0JQ_BZelRcc_",
+);
+const $ = (id) => document.getElementById(id);
+let admin = false,
+  busy = false,
+  roster = [];
+function check(r) {
+  if (r.error) throw r.error;
+  return r.data;
+}
+let noticeTimer;
+function say(s) {
+  (overlay.open ? overlay : document.querySelector("main")).append($("notice"));
+  $("notice").textContent = s;
+  clearTimeout(noticeTimer);
+  noticeTimer = setTimeout(() => ($("notice").textContent = ""), 4500);
+}
+async function run(fn) {
+  if (busy) return say("Saving changes. Please wait and try again.");
+  busy = true;
+  document.body.setAttribute("aria-busy", "true");
+  try {
+    await fn();
+  } catch (e) {
+    say(e.message || String(e));
+  } finally {
+    busy = false;
+    document.body.removeAttribute("aria-busy");
+  }
+}
+import { matchState as score } from "./scoring.js";
+function el(tag, t) {
+  let e = document.createElement(tag);
+  e.textContent = t;
+  return e;
+}
+function btn(t, fn) {
+  let e = el("button", t);
+  e.onclick = () => run(fn);
+  return e;
+}
+async function update(m, p) {
+  let points = p === 0 ? m.points.slice(0, -1) : [...m.points, p];
+  let r = check(
+    await db
+      .from("matches")
+      .update({ points })
+      .eq("id", m.id)
+      .eq("points", "{" + m.points.join(",") + "}")
+      .select("id"),
+  );
+  if (!r.length) {
+    await load();
+    throw Error("Score changed. Check the latest score before retrying.");
+  }
+  await load();
+}
+let focusMatch = null;
+const timers = new Map();
+try {
+  for (const [key, value] of JSON.parse(
+    localStorage.getItem("hubIntervals") || "[]",
+  ))
+    timers.set(key, value);
+} catch {}
+function saveTimer(key, value) {
+  timers.set(key, value);
+  if (timers.size > 40) timers.delete(timers.keys().next().value);
+  try {
+    localStorage.setItem("hubIntervals", JSON.stringify([...timers]));
+  } catch {}
+}
+let overlay = document.createElement("dialog");
+overlay.className = "score-overlay";
+overlay.setAttribute("aria-label", "Match scoreboard");
+document.body.append(overlay);
+overlay.addEventListener("close", () => {
+  if (!overlay.open) {
+    focusMatch = null;
+    document.querySelector("main").append($("notice"));
+    overlay.replaceChildren();
+  }
+});
+function openBoard(m) {
+  focusMatch = m.id;
+  overlay.replaceChildren(card(m, true));
+  if (!overlay.open) overlay.showModal();
+  tickTimers();
+}
+function timerKey(m, s) {
+  return m.id + ":" + s.interval.key + ":" + m.points.join("");
+}
+function card(m, expanded = false) {
+  let s = score(m),
+    c = el("article", "");
+  c.className = "match-card";
+  c.dataset.match = m.id;
+  let head = el("div", "");
+  head.className = "match-head";
+  head.append(
+    el(
+      "small",
+      m.format +
+        " · Best of " +
+        m.best_of +
+        (m.published ? " · Public" : " · Private"),
+    ),
+  );
+  let expand = el("button", expanded ? "Close ×" : "Full screen →");
+  expand.className = "board-expand";
+  expand.onclick = () => (expanded ? overlay.close() : openBoard(m));
+  head.append(expand);
+  c.append(head, el("h3", m.name));
+  let status = el(
+    "p",
+    s.winner
+      ? "MATCH COMPLETE"
+      : s.matchPoint
+        ? "MATCH POINT"
+        : s.gamePoint
+          ? "GAME POINT"
+          : "GAME " + Math.min(s.games.length + 1, m.best_of),
+  );
+  status.className = "match-status";
+  c.append(status);
+  let line = el("div", "");
+  line.className = "score";
+  for (let [i, team, n] of [
+    [1, m.team_a, s.a],
+    [2, m.team_b, s.b],
+  ]) {
+    let x = el("div", "");
+    x.className = "score-team";
+    let name = el("span", team.join(" / "));
+    name.className = "score-name";
+    x.append(name, el("strong", n));
+    if (!s.winner) {
+      let serving = s.server === i;
+      let service = el(
+        "small",
+        serving
+          ? "Serving · " + (n % 2 ? "Left" : "Right") + " court"
+          : s.server
+            ? "Receiving"
+            : "Awaiting serve",
+      );
+      service.className = "service-label" + (serving ? " is-serving" : "");
+      x.append(service);
+    }
+    if (admin && !s.winner) {
+      let b = btn("+1 point", () => update(m, i));
+      b.className = "point-button";
+      x.append(b);
+    }
+    line.append(x);
+  }
+  c.append(
+    line,
+    el(
+      "p",
+      "Games: " +
+        s.wa +
+        " – " +
+        s.wb +
+        (s.games.length
+          ? "   ·   " + s.games.map((g) => g.join("–")).join(", ")
+          : ""),
+    ),
+  );
+  if (!s.winner && !s.server)
+    c.append(el("small", "Opening server not recorded"));
+  if (s.winner)
+    c.append(
+      el("b", "Winner: " + (s.winner === 1 ? m.team_a : m.team_b).join(" / ")),
+    );
+  if (s.interval && admin) {
+    let k = timerKey(m, s),
+      t = el("div", "");
+    t.className = "interval-box";
+    let label = el(
+      "span",
+      s.interval.seconds === 60
+        ? "11-point interval · 60 sec"
+        : "Between games · 120 sec",
+    );
+    label.dataset.timer = k;
+    label.dataset.duration = String(s.interval.seconds);
+    t.append(label);
+    if (admin) {
+      let controls = el("div", "");
+      controls.className = "timer-controls";
+      let b = el("button", "Start timer"),
+        stop = el("button", "Stop timer");
+      b.dataset.timerAction = k;
+      stop.dataset.timerStop = k;
+      stop.className = "timer-stop";
+      b.onclick = () => {
+        let current = timerState(k, s.interval.seconds);
+        if (current.mode === "running")
+          saveTimer(k, { mode: "paused", remaining: current.remaining });
+        else
+          saveTimer(k, {
+            mode: "running",
+            end:
+              Date.now() +
+              (current.mode === "paused"
+                ? current.remaining
+                : s.interval.seconds * 1000),
+          });
+        tickTimers();
+      };
+      stop.onclick = () => {
+        saveTimer(k, { mode: "stopped" });
+        tickTimers();
+      };
+      controls.append(b, stop);
+      t.append(controls);
+    }
+    c.append(t);
+  }
+  let stats = el("details", "");
+  stats.append(
+    el("summary", "Match statistics"),
+    el("p", "Total rallies: " + (s.totals[0] + s.totals[1])),
+    el("p", "Points won: " + s.totals.join(" – ")),
+    el("p", "Longest streak: " + s.longest.join(" – ")),
+  );
+  c.append(stats);
+  if (admin) {
+    let n = el("nav", "");
+    if (m.points.length && !(m.tournament_id && s.winner))
+      n.append(btn("Undo", () => update(m, 0)));
+    if (!m.tournament_id)
+      n.append(
+        btn(m.published ? "Unpublish" : "Publish", async () => {
+          check(
+            await db
+              .from("matches")
+              .update({ published: !m.published })
+              .eq("id", m.id),
+          );
+          await load();
+        }),
+      );
+    if (n.children.length) c.append(n);
+  }
+  return c;
+}
+function timerState(k, duration, now = Date.now()) {
+  let t = timers.get(k);
+  if (!t) return { mode: "idle", remaining: duration * 1000 };
+  if (t.mode === "running") {
+    let remaining = Math.max(0, t.end - now);
+    if (!remaining) {
+      saveTimer(k, { mode: "complete" });
+      return { mode: "complete", remaining: 0 };
+    }
+    return { mode: "running", remaining };
+  }
+  return { mode: t.mode, remaining: t.remaining || 0 };
+}
+function tickTimers() {
+  document.querySelectorAll("[data-timer]").forEach((e) => {
+    let k = e.dataset.timer,
+      duration = Number(e.dataset.duration),
+      state = timerState(k, duration),
+      sec = Math.ceil(state.remaining / 1000),
+      clock = Math.floor(sec / 60) + ":" + String(sec % 60).padStart(2, "0");
+    e.textContent =
+      state.mode === "idle"
+        ? duration === 60
+          ? "11-point interval · 60 sec"
+          : "Between games · 120 sec"
+        : state.mode === "running"
+          ? "Interval · " + clock
+          : state.mode === "paused"
+            ? "Paused · " + clock
+            : state.mode === "stopped"
+              ? "Interval stopped"
+              : "Interval complete";
+    let wrap = e.parentElement,
+      b = wrap.querySelector("[data-timer-action]"),
+      stop = wrap.querySelector("[data-timer-stop]");
+    if (b)
+      b.textContent =
+        state.mode === "running"
+          ? "Pause"
+          : state.mode === "paused"
+            ? "Resume"
+            : state.mode === "idle"
+              ? "Start timer"
+              : "Restart";
+    if (stop) stop.hidden = !["running", "paused"].includes(state.mode);
+  });
+}
+setInterval(tickTimers, 250);
+// Keep open statistics and keyboard focus through score updates.
+let generation = 0,
+  snapshot = "",
+  seeds = [];
+function empty(title, hint, view) {
+  const box = el("div", "");
+  box.className = "empty";
+  box.append(
+    document
+      .querySelector('.navigation [data-view="' + view + '"] svg')
+      .cloneNode(true),
+    el("b", title),
+    el("p", hint),
+  );
+  return box;
+}
+async function load() {
+  const request = ++generation;
+  const [matchRows, cupRows, players] = await Promise.all([
+    db.from("matches").select("*").order("created_at", { ascending: false }),
+    db
+      .from("tournaments")
+      .select("*")
+      .order("created_at", { ascending: false }),
+    admin ? db.from("players").select("*").order("name") : null,
+  ]);
+  if (request !== generation) return;
+  const matches = check(matchRows),
+    cups = check(cupRows);
+  roster = players ? check(players) : [];
+  $("sync").textContent =
+    "Updated " +
+    new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  const next = JSON.stringify([matches, cups, roster, admin]);
+  if (snapshot === next) return;
+  const opened = new Set(
+    [...document.querySelectorAll("details[open]")].map(detailKey),
+  );
+  const active = document.activeElement,
+    parent = active.closest(".match-card");
+  const scope = active.closest("[id]")?.id;
+  const position = parent
+    ? [...parent.querySelectorAll("button,summary")].indexOf(active)
+    : -1;
+  const live = [],
+    finished = [];
+  for (const m of matches) (score(m).winner ? finished : live).push(m);
+  for (const [id, list] of [
+    ["live", live],
+    ["history", finished],
+  ]) {
+    $(id).replaceChildren(...list.map((m) => card(m)));
+    if (!list.length)
+      $(id).append(
+        id === "live"
+          ? empty("No live matches", "Check back when play begins.", "matches")
+          : empty(
+              "No results yet",
+              "Finished matches will appear here.",
+              "history",
+            ),
+      );
+  }
+  if (focusMatch && overlay.open) {
+    const match = matches.find((m) => m.id === focusMatch);
+    if (match) overlay.replaceChildren(card(match, true));
+    else overlay.close();
+  }
+  $("watch").textContent = live.length
+    ? "Watch live →"
+    : finished.length
+      ? "View results →"
+      : "View matches →";
+  $("watch").onclick = () =>
+    navigate(!live.length && finished.length ? "history" : "matches");
+  $("featuredTitle").textContent =
+    live.length || !finished.length ? "On court" : "Latest result";
+  $("more").onclick = () =>
+    navigate(live.length || !finished.length ? "matches" : "history");
+  $("featured").className = "";
+  $("featured").replaceChildren(
+    live.length || finished.length
+      ? card(live[0] || finished[0])
+      : empty("Court is clear", "New matches will appear here.", "matches"),
+  );
+  $("statLive").textContent = live.length;
+  $("statHistory").textContent = finished.length;
+  if (admin) {
+    $("roster").textContent =
+      roster.map((p) => p.name).join(" · ") || "No players yet.";
+    for (const id of ["a1", "a2", "b1", "b2"]) {
+      const old = $(id).value;
+      $(id).replaceChildren(
+        new Option("Choose player", ""),
+        ...roster.map((p) => new Option(p.name, p.id)),
+      );
+      $(id).value = old;
+    }
+  }
+  tickTimers();
+  renderProfiles(matches);
+  renderCups(matches, cups);
+  function detailKey(d) {
+    return JSON.stringify([
+      d.closest("[id]")?.id,
+      d.closest(".match-card")?.dataset.match,
+      d.firstChild.textContent,
+    ]);
+  }
+  for (const d of document.querySelectorAll("details"))
+    d.open = opened.has(detailKey(d));
+  if (parent && position >= 0) {
+    const container = scope ? $(scope) : overlay;
+    const updated = [...container.querySelectorAll(".match-card")].find(
+      (c) => c.dataset.match === parent.dataset.match,
+    );
+    const target = updated?.querySelectorAll("button,summary")[position];
+    if (target?.textContent === active.textContent)
+      target.focus({ preventScroll: true });
+  }
+  if (admin)
+    for (const t of cups)
+      if (await advanceCup(t, matches)) {
+        setTimeout(refresh, 300);
+        break;
+      }
+  if (request === generation) snapshot = next;
+}
+function refresh() {
+  if (busy || document.hidden) return;
+  load().catch(() => {
+    $("sync").textContent = "Reconnect pending";
+    say("Scores unavailable. Retrying automatically.");
+  });
+}
+async function session() {
+  let u = (await db.auth.getUser()).data.user;
+  admin = false;
+  if (u) admin = check(await db.rpc("is_shuttlerhub_admin"));
+  $("auth").close();
+  if (!admin) {
+    generation++;
+    snapshot = "";
+    roster = [];
+    seeds = [];
+    document.querySelector("main").append($("notice"));
+    overlay.replaceChildren();
+    focusMatch = null;
+    overlay.close();
+    for (const id of [
+      "live",
+      "history",
+      "featured",
+      "cups",
+      "roster",
+      "cupPlayers",
+      "a1",
+      "b1",
+      "a2",
+      "b2",
+    ])
+      $(id).replaceChildren();
+    for (const id of ["statHistory", "statLive"]) $(id).textContent = "—";
+  }
+  document.querySelectorAll("[data-admin]").forEach((e) => (e.hidden = !admin));
+  showView(location.hash.slice(1) || "home");
+  $("login").textContent = u ? "Sign out" : "Admin login";
+  await load();
+}
+$("login").onclick = () =>
+  run(async () => {
+    if ((await db.auth.getSession()).data.session) {
+      check(await db.auth.signOut());
+      await session();
+    } else {
+      $("auth").showModal();
+      $("email").focus();
+    }
+  });
+let resendUntil = 0;
+function authMessage(message, error = false) {
+  $("authStatus").textContent = message;
+  $("authStatus").dataset.error = String(error);
+}
+function authStep(verify) {
+  $("send").hidden = verify;
+  $("verify").hidden = !verify;
+  $("authStep").textContent =
+    "ADMIN ACCESS · STEP " + (verify ? "2" : "1") + " OF 2";
+  $("authTitle").textContent = verify ? "Check your inbox." : "Welcome back.";
+  $("authDescription").textContent = verify
+    ? "Enter the eight-digit code sent to " + $("email").value.trim() + "."
+    : "Enter your administrator email to receive a secure sign-in code.";
+  authMessage("");
+  if (verify) $("otp").focus();
+}
+function resendTimer() {
+  let left = Math.max(0, Math.ceil((resendUntil - Date.now()) / 1000));
+  $("resend").disabled = left > 0;
+  $("resend").textContent = left ? "Resend in " + left + "s" : "Resend code";
+}
+async function sendCode() {
+  if (busy) return;
+  busy = true;
+  $("sendButton").disabled = true;
+  $("sendButton").textContent = "Sending…";
+  try {
+    check(
+      await db.auth.signInWithOtp({
+        email: $("email").value.trim(),
+        options: { shouldCreateUser: false },
+      }),
+    );
+    authStep(true);
+    resendUntil = Date.now() + 60000;
+    resendTimer();
+    authMessage("Verification code sent.");
+  } catch (e) {
+    authMessage(e.message || "Unable to send code. Try again.", true);
+  } finally {
+    busy = false;
+    $("sendButton").disabled = false;
+    $("sendButton").textContent = "Send verification code →";
+  }
+}
+$("send").onsubmit = (e) => {
+  e.preventDefault();
+  sendCode();
+};
+$("resend").onclick = () => {
+  if (Date.now() >= resendUntil) sendCode();
+};
+$("changeEmail").onclick = () => {
+  if (!busy) {
+    $("otp").value = "";
+    authStep(false);
+    $("email").focus();
+  }
+};
+$("closeAuth").onclick = () => {
+  if (!busy) $("auth").close();
+};
+setInterval(resendTimer, 1000);
+$("verify").onsubmit = async (e) => {
+  e.preventDefault();
+  if (busy) return;
+  busy = true;
+  $("verifyButton").disabled = true;
+  $("verifyButton").textContent = "Verifying…";
+  try {
+    check(
+      await db.auth.verifyOtp({
+        email: $("email").value.trim(),
+        token: $("otp").value.trim(),
+        type: "email",
+      }),
+    );
+    await session();
+    $("otp").value = "";
+    authStep(false);
+    say(admin ? "Signed in as administrator." : "No administrator access.");
+  } catch (e) {
+    authMessage(e.message || "Verification failed.", true);
+  } finally {
+    busy = false;
+    $("verifyButton").disabled = false;
+    $("verifyButton").textContent = "Verify & sign in →";
+  }
+};
+$("player").onsubmit = (e) => {
+  e.preventDefault();
+  run(async () => {
+    check(
+      await db.from("players").insert({ name: $("playerName").value.trim() }),
+    );
+    $("playerName").value = "";
+    await load();
+  });
+};
+$("format").onchange = () => {
+  for (let id of ["a2label", "b2label"])
+    $(id).hidden = $("format").value === "singles";
+};
+$("create").onsubmit = (e) => {
+  e.preventDefault();
+  run(async () => {
+    let doubles = $("format").value === "doubles",
+      ids = (doubles ? ["a1", "a2", "b1", "b2"] : ["a1", "b1"]).map(
+        (id) => $(id).value,
+      );
+    if (ids.some((x) => !x) || new Set(ids).size !== ids.length)
+      throw Error("Choose distinct players.");
+    let names = ids.map((id) => roster.find((p) => p.id === id).name),
+      n = doubles ? 2 : 1;
+    check(
+      await db.from("matches").insert({
+        name: $("matchName").value.trim(),
+        format: $("format").value,
+        best_of: Number($("best").value),
+        team_a: names.slice(0, n),
+        team_b: names.slice(n),
+        published: $("publish").checked,
+      }),
+    );
+    await load();
+    navigate("matches");
+    say("Match created.");
+  });
+};
+const pages = [
+  "home",
+  "players",
+  "create",
+  "matches",
+  "history",
+  "rankings",
+  "tournaments",
+];
+function showView(view) {
+  if (!pages.includes(view) || (!admin && ["players", "create"].includes(view)))
+    view = "home";
+  document
+    .querySelectorAll("[data-page]")
+    .forEach((e) => (e.hidden = e.dataset.page !== view));
+  $("admin").hidden = !admin || !["players", "create"].includes(view);
+  document.querySelectorAll(".navigation [data-view]").forEach((e) => {
+    if (e.dataset.view === view) e.setAttribute("aria-current", "page");
+    else e.removeAttribute("aria-current");
+  });
+}
+function navigate(view) {
+  location.hash = view;
+  showView(view);
+  $("auth").close();
+  window.scrollTo(0, 0);
+}
+document
+  .querySelectorAll("[data-view]")
+  .forEach((e) => (e.onclick = () => navigate(e.dataset.view)));
+window.addEventListener("hashchange", () => showView(location.hash.slice(1)));
+let theme = "light";
+try {
+  theme = localStorage.getItem("shuttlerhub-theme") || "light";
+} catch {}
+function applyTheme() {
+  document.documentElement.dataset.theme = theme;
+  $("theme").textContent = theme === "dark" ? "☀" : "◑︎";
+  $("theme").setAttribute("aria-pressed", String(theme === "dark"));
+}
+applyTheme();
+$("theme").onclick = () => {
+  theme = theme === "dark" ? "light" : "dark";
+  applyTheme();
+  try {
+    localStorage.setItem("shuttlerhub-theme", theme);
+  } catch {}
+};
+showView("home");
 
-function bracketPlan(t, matches){let result=[];let count=t.entrants.length/2;for(let r=1;count>=1;r++,count/=2){for(let slot=0;slot<count;slot++){let a,b;if(r===1){a=t.entrants[slot*2];b=t.entrants[slot*2+1]}else{let prev=[slot*2,slot*2+1].map(n=>matches.find(m=>m.tournament_id===t.id&&m.bracket_round===r-1&&m.bracket_slot===n));[a,b]=prev.map(m=>{if(!m)return null;let w=score(m).winner;return w?(w===1?m.team_a:m.team_b)[0]:null})}let match=matches.find(m=>m.tournament_id===t.id&&m.bracket_round===r&&m.bracket_slot===slot);result.push({r,slot,a,b,match,count})}}return result}
-async function advanceCup(t,matches){let rows=bracketPlan(t,matches).filter(x=>!x.match&&x.a&&x.b).map(x=>({tournament_id:t.id,bracket_round:x.r,bracket_slot:x.slot,name:t.name+' · '+(x.count===1?'Final':'Round '+x.r)+' / '+(x.slot+1),format:'singles',best_of:t.best_of,team_a:[x.a],team_b:[x.b],published:t.published}));if(rows.length)check(await db.from('matches').upsert(rows,{onConflict:'tournament_id,bracket_round,bracket_slot',ignoreDuplicates:true}));return rows.length}
-async function renderCups(matches){let cups=check(await db.from('tournaments').select('*').order('created_at',{ascending:false}));let box=$('cups');box.replaceChildren();if(admin){let selected=new Set([...$('cupPlayers').querySelectorAll('input:checked')].map(x=>x.value));$('cupPlayers').replaceChildren(...roster.map(p=>{let l=el('label','');let i=document.createElement('input');i.type='checkbox';i.value=p.name;i.checked=selected.has(p.name);l.append(i,document.createTextNode(p.name));return l}));}for(let t of cups){let a=el('article','');a.append(el('h3',t.name),el('small',t.entrants.length+' players · Singles knockout'));let grid=el('div','');grid.className='bracket';for(let x of bracketPlan(t,matches)){let n=el('div','');n.className='bracket-slot';n.append(el('small',x.count===1?'Final':'Round '+x.r),el('p',(x.a||'TBD')+' vs '+(x.b||'TBD')));if(x.match){let s=score(x.match);n.append(el('b',s.winner?'Winner: '+(s.winner===1?x.match.team_a:x.match.team_b)[0]:s.a+' – '+s.b));let b=el('button','Scoreboard');b.onclick=()=>openBoard(x.match);n.append(b)}grid.append(n)}a.append(grid);box.append(a)}if(!cups.length)box.append(el('p','No tournaments yet.'));if(admin){for(let t of cups)if(await advanceCup(t,matches)){setTimeout(()=>load().catch(e=>say(e.message)),300);break}}}
-$('cupForm').onsubmit=e=>{e.preventDefault();run(async()=>{let entrants=[...$('cupPlayers').querySelectorAll('input:checked')].map(x=>x.value);if(![4,8,16].includes(entrants.length)||new Set(entrants).size!==entrants.length)throw Error('Choose 4, 8 or 16 distinct player names.');let t=check(await db.from('tournaments').insert({name:$('cupName').value.trim(),entrants,best_of:Number($('cupBest').value),published:$('cupPublic').checked}).select().single());await advanceCup(t,[]);$('cupForm').reset();await load();say('Tournament created')})};
-function renderProfiles(matches){let data=new Map();for(let m of matches.filter(x=>x.published)){let s=score(m);if(!s.winner)continue;for(let [i,team,opp] of [[1,m.team_a,m.team_b],[2,m.team_b,m.team_a]])for(let name of team){let p=data.get(name)||{played:0,wins:0,opponents:new Map()};p.played++;p.wins+=Number(s.winner===i);for(let o of opp){let v=p.opponents.get(o)||[0,0];v[0]++;v[1]+=Number(s.winner===i);p.opponents.set(o,v)}data.set(name,p)}}let box=$('rankings');if(!data.size)return;box.replaceChildren();let list=[...data].sort((a,b)=>b[1].wins-a[1].wins||b[1].wins/b[1].played-a[1].wins/a[1].played||a[0].localeCompare(b[0]));list.forEach(([name,p],i)=>{let d=el('details','');d.className='profile';d.append(el('summary',(i+1)+'. '+name+' · '+p.wins+' wins · '+Math.round(p.wins/p.played*100)+'%'),el('p',p.played+' played · '+(p.played-p.wins)+' losses'),el('h4','Head to head'));for(let [o,v] of p.opponents)d.append(el('p',o+' · '+v[1]+' wins / '+v[0]+' meetings'));box.append(d)})}
+function bracketPlan(t, matches) {
+  let result = [];
+  let count = t.entrants.length / 2;
+  for (let r = 1; count >= 1; r++, count /= 2) {
+    for (let slot = 0; slot < count; slot++) {
+      let a, b;
+      if (r === 1) {
+        a = t.entrants[slot * 2];
+        b = t.entrants[slot * 2 + 1];
+      } else {
+        let prev = [slot * 2, slot * 2 + 1].map((n) =>
+          matches.find(
+            (m) =>
+              m.tournament_id === t.id &&
+              m.bracket_round === r - 1 &&
+              m.bracket_slot === n,
+          ),
+        );
+        [a, b] = prev.map((m) => {
+          if (!m) return null;
+          let w = score(m).winner;
+          return w ? (w === 1 ? m.team_a : m.team_b)[0] : null;
+        });
+      }
+      let match = matches.find(
+        (m) =>
+          m.tournament_id === t.id &&
+          m.bracket_round === r &&
+          m.bracket_slot === slot,
+      );
+      result.push({ r, slot, a, b, match, count });
+    }
+  }
+  return result;
+}
+async function advanceCup(t, matches) {
+  let rows = bracketPlan(t, matches)
+    .filter((x) => !x.match && x.a && x.b)
+    .map((x) => ({
+      tournament_id: t.id,
+      bracket_round: x.r,
+      bracket_slot: x.slot,
+      name:
+        t.name +
+        " · " +
+        (x.count === 1 ? "Final" : "Round " + x.r) +
+        " / " +
+        (x.slot + 1),
+      format: "singles",
+      best_of: t.best_of,
+      team_a: [x.a],
+      team_b: [x.b],
+      published: t.published,
+    }));
+  if (rows.length)
+    check(
+      await db.from("matches").upsert(rows, {
+        onConflict: "tournament_id,bracket_round,bracket_slot",
+        ignoreDuplicates: true,
+      }),
+    );
+  return rows.length;
+}
+function seedLabel(name) {
+  return seeds.includes(name) ? seeds.indexOf(name) + 1 + ". " + name : name;
+}
+function renderCups(matches, cups) {
+  let box = $("cups");
+  box.replaceChildren();
+  if (admin) {
+    $("cupPlayers").replaceChildren(
+      ...roster.map((p) => {
+        let l = el("label", "");
+        let i = document.createElement("input");
+        i.type = "checkbox";
+        i.value = p.name;
+        i.checked = seeds.includes(p.name);
+        i.onchange = () => {
+          seeds = seeds.filter((n) => n !== p.name);
+          if (i.checked) seeds.push(p.name);
+          for (const input of $("cupPlayers").querySelectorAll("input"))
+            input.nextSibling.textContent = seedLabel(input.value);
+        };
+        l.append(i, el("span", seedLabel(p.name)));
+        return l;
+      }),
+    );
+  }
+  for (let t of cups) {
+    let a = el("article", "");
+    a.append(
+      el("h3", t.name),
+      el("small", t.entrants.length + " players · Singles knockout"),
+    );
+    let grid = el("div", "");
+    grid.className = "bracket";
+    for (let x of bracketPlan(t, matches)) {
+      let n = el("div", "");
+      n.className = "bracket-slot";
+      n.append(
+        el("small", x.count === 1 ? "Final" : "Round " + x.r),
+        el("p", (x.a || "TBD") + " vs " + (x.b || "TBD")),
+      );
+      if (x.match) {
+        let s = score(x.match);
+        n.append(
+          el(
+            "b",
+            s.winner
+              ? "Winner: " +
+                  (s.winner === 1 ? x.match.team_a : x.match.team_b)[0]
+              : s.a + " – " + s.b,
+          ),
+        );
+        let b = el("button", "Scoreboard");
+        b.onclick = () => openBoard(x.match);
+        n.append(b);
+      }
+      grid.append(n);
+    }
+    a.append(grid);
+    box.append(a);
+  }
+  if (!cups.length)
+    box.append(
+      empty(
+        "No tournaments yet",
+        "Knockout brackets will appear here.",
+        "tournaments",
+      ),
+    );
+}
+$("cupForm").onsubmit = (e) => {
+  e.preventDefault();
+  run(async () => {
+    let entrants = [...seeds];
+    if (
+      ![4, 8, 16].includes(entrants.length) ||
+      new Set(entrants).size !== entrants.length
+    )
+      throw Error("Choose 4, 8 or 16 distinct player names.");
+    let t = check(
+      await db
+        .from("tournaments")
+        .insert({
+          name: $("cupName").value.trim(),
+          entrants,
+          best_of: Number($("cupBest").value),
+          published: $("cupPublic").checked,
+        })
+        .select()
+        .single(),
+    );
+    seeds = [];
+    $("cupForm").reset();
+    await advanceCup(t, []);
+    await load();
+    say("Tournament created");
+  });
+};
+function renderProfiles(matches) {
+  let data = new Map();
+  for (let m of matches.filter((x) => x.published)) {
+    let s = score(m);
+    if (!s.winner) continue;
+    for (let [i, team, opp] of [
+      [1, m.team_a, m.team_b],
+      [2, m.team_b, m.team_a],
+    ])
+      for (let name of team) {
+        let p = data.get(name) || { played: 0, wins: 0, opponents: new Map() };
+        p.played++;
+        p.wins += Number(s.winner === i);
+        for (let o of opp) {
+          let v = p.opponents.get(o) || [0, 0];
+          v[0]++;
+          v[1] += Number(s.winner === i);
+          p.opponents.set(o, v);
+        }
+        data.set(name, p);
+      }
+  }
+  let box = $("rankings");
+  $("statRank").textContent = data.size;
+  $("leaders").className = "";
+  box.replaceChildren();
+  $("leaders").replaceChildren();
+  if (!data.size) {
+    for (const node of [box, $("leaders")])
+      node.append(
+        empty(
+          "Rankings pending",
+          "Complete a public match to see the standings.",
+          "rankings",
+        ),
+      );
+    return;
+  }
+  box.replaceChildren();
+  let list = [...data].sort(
+    (a, b) =>
+      b[1].wins - a[1].wins ||
+      b[1].wins / b[1].played - a[1].wins / a[1].played ||
+      a[0].localeCompare(b[0]),
+  );
+  list.forEach(([name, p], i) => {
+    let d = el("details", "");
+    d.className = "profile";
+    const summary = el("summary", "");
+    summary.append(
+      el("span", i + 1),
+      el("b", name),
+      el(
+        "small",
+        p.wins + " W · " + Math.round((p.wins / p.played) * 100) + "%",
+      ),
+    );
+    d.append(
+      summary,
+      el("p", p.played + " played · " + (p.played - p.wins) + " losses"),
+      el("h4", "Head to head"),
+    );
+    for (let [o, v] of p.opponents)
+      d.append(el("p", o + " · " + v[1] + " wins / " + v[0] + " meetings"));
+    box.append(d);
+    if (i < 5) $("leaders").append(d.cloneNode(true));
+  });
+}
 
-db.channel('live').on('postgres_changes',{event:'*',schema:'public',table:'matches'},()=>{if(!busy)load().catch(e=>say(e.message))}).subscribe();setInterval(()=>{if(!busy)load().catch(e=>say(e.message))},15000);session().catch(e=>say(e.message));
+db.channel("live")
+  .on(
+    "postgres_changes",
+    { event: "*", schema: "public", table: "matches" },
+    refresh,
+  )
+  .subscribe();
+setInterval(refresh, 15000);
+window.addEventListener("online", refresh);
+document.addEventListener("visibilitychange", refresh);
+db.auth.onAuthStateChange((event) => {
+  if (event === "SIGNED_OUT" && admin && !busy)
+    setTimeout(() => session().catch((e) => say(e.message)), 0);
+});
+session().catch((e) => say(e.message));

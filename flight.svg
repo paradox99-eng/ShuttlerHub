@@ -1,0 +1,24 @@
+<svg viewBox="0 0 590 320" xmlns="http://www.w3.org/2000/svg">
+<defs>
+<linearGradient id="plume"><stop stop-color="#7fb8cf"/><stop offset=".46" stop-color="#fff"/><stop offset=".54" stop-color="#d6ecf3"/><stop offset="1" stop-color="#87adc4"/></linearGradient>
+<radialGradient id="cork" cx=".27" cy=".58" r=".78"><stop stop-color="#fff"/><stop offset=".55" stop-color="#edf6ff"/><stop offset="1" stop-color="#83a5ba"/></radialGradient>
+<linearGradient id="band"><stop stop-color="#70ae14"/><stop offset=".36" stop-color="#e0ff74"/><stop offset="1" stop-color="#6da814"/></linearGradient>
+<g id="feather">
+<path d="M0 32 Q-30 -40 -22 -80 Q-17 -96 -3 -107 Q19 -103 23 -76 Q30 -38 0 32" fill="url(#plume)" stroke="#e5ffff"/>
+<path stroke="#6b95aa" opacity=".5" fill="none" d="M-21 -76L0 -58 22 -79M-23 -66L0 -49 24 -70M-23 -56L0 -39 23 -59M-21 -45L0 -28 22 -48M-18 -33L0 -17 19 -36M-15 -21L0 -6 17 -24M-12 -9L0 5 13 -13"/>
+<path d="M0 -101L3 86H-3Z" fill="#fff"/>
+</g></defs>
+<g fill="none" stroke="#92f5ff" opacity=".35">
+<circle cx="325" cy="161" r="146" stroke-dasharray="2 6"/><circle cx="325" cy="161" r="171"/>
+<path d="M0 310L600 90M45 370L600 140M145 340L600 150M72 280L215 350M460 141L590 199M390 167L590 261" stroke-width="2"/></g>
+<path fill="#bfff54" d="M165 252L571 19 208 241ZM320 228L591 80 381 204ZM52 273L244 162 194 198Z"/>
+<g transform="translate(305 164) rotate(56)">
+<g opacity=".62"><use href="#feather" transform="translate(-35 -9) rotate(-15)"/><use href="#feather" y="-10"/><use href="#feather" transform="translate(35 -9) rotate(15)"/></g>
+<use href="#feather" transform="translate(-58 0) rotate(-23)"/><use href="#feather" transform="translate(58 0) rotate(23)"/>
+<use href="#feather" transform="translate(-42 9) rotate(-18)"/><use href="#feather" transform="translate(42 9) rotate(18)"/>
+<use href="#feather" transform="translate(-23 14) rotate(-10)"/><use href="#feather" transform="translate(23 14) rotate(10)"/><use href="#feather" y="17"/>
+<path d="M-46 31Q0 54 46 31M-43 39Q0 62 43 39" fill="none" stroke="#effaff" stroke-width="4"/>
+<path d="M-32 65Q0 74 32 65V92A32 32 0 0 1-32 92Z" fill="url(#cork)"/>
+<path d="M-33 65Q0 75 33 65V84Q0 94-33 84Z" fill="#0a1d31"/>
+<path d="M-33 69Q0 79 33 69V80Q0 90-33 80Z" fill="url(#band)"/>
+</g></svg>
