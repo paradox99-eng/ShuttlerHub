@@ -315,17 +315,21 @@ function empty(title, hint, view) {
 }
 async function load() {
   const request = ++generation;
+  // Only admins need brackets in the background for automatic round progression.
+  const needCups = admin || location.hash === "#tournaments";
   const [matchRows, cupRows, players] = await Promise.all([
     db.from("matches").select("*").order("created_at", { ascending: false }),
-    db
-      .from("tournaments")
-      .select("*")
-      .order("created_at", { ascending: false }),
+    needCups
+      ? db
+          .from("tournaments")
+          .select("*")
+          .order("created_at", { ascending: false })
+      : null,
     admin ? db.from("players").select("*").order("name") : null,
   ]);
   if (request !== generation) return;
   const matches = check(matchRows),
-    cups = check(cupRows);
+    cups = cupRows ? check(cupRows) : null;
   roster = players ? check(players) : [];
   $("sync").textContent =
     "Updated " +
@@ -398,7 +402,7 @@ async function load() {
   }
   tickTimers();
   renderProfiles(matches);
-  renderCups(matches, cups);
+  if (cups) renderCups(matches, cups);
   function detailKey(d) {
     return JSON.stringify([
       d.closest("[id]")?.id,
@@ -636,7 +640,10 @@ function navigate(view) {
 document
   .querySelectorAll("[data-view]")
   .forEach((e) => (e.onclick = () => navigate(e.dataset.view)));
-window.addEventListener("hashchange", () => showView(location.hash.slice(1)));
+window.addEventListener("hashchange", () => {
+  showView(location.hash.slice(1));
+  if (!admin && location.hash === "#tournaments") refresh();
+});
 let theme = "light";
 try {
   theme = localStorage.getItem("shuttlerhub-theme") || "light";

@@ -3,6 +3,10 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <link rel="preconnect" href="https://frycdpwdfdmyqxjoxamf.supabase.co" crossorigin />
+    <script defer src="/supabase.js"></script>
+    <link rel="modulepreload" href="scoring.js" />
+    <script type="module" src="app.js"></script>
     <title>ShuttlerHub</title>
     <link rel="stylesheet" href="style.css" />
     <link rel="manifest" href="/manifest.webmanifest" />
@@ -39,7 +43,7 @@
     <header>
       <div class="bar">
         <a class="brand" href="#home"
-          ><img src="/icon.svg" alt="" />Shuttler<span>Hub</span></a
+          ><img src="/icon.svg" width="39" height="39" alt="" />Shuttler<span>Hub</span></a
         >
         <nav class="navigation" aria-label="Main navigation">
           <button type="button" data-view="home">
@@ -101,7 +105,7 @@
     <main>
       <section id="overview" data-page="home">
         <section class="hero">
-          <img class="flight" src="flight.svg" alt="" />
+          <img class="flight" fetchpriority="high" loading="eager" src="flight.svg" alt="" />
           <small>BADMINTON / SHUTTLERHUB</small>
           <h1>Match centre<span>.</span></h1>
           <p>Live scores, results and player rankings.</p>
@@ -342,8 +346,6 @@
       </section>
       <p id="notice" role="status"></p>
     </main>
-    <script src="/supabase.js"></script>
-    <script type="module" src="app.js"></script>
     <script>
       if ("serviceWorker" in navigator)
         navigator.serviceWorker.register("/sw.js").catch(console.warn);

@@ -153,6 +153,7 @@ main {
   letter-spacing: -1px;
 }
 .brand img {
+  height: auto;
   width: 39px;
   margin-right: 10px;
 }
@@ -208,7 +209,7 @@ svg {
 main {
   padding: 30px 0 80px;
 }
-[data-page],
+[data-page]:not(#overview),
 dialog[open],
 #notice:not(:empty) {
   animation: enter 0.28s ease-out;
@@ -675,6 +676,7 @@ input[type="checkbox"] {
     font-size: 19px;
   }
   .brand img {
+    height: auto;
     width: 32px;
     margin-right: 6px;
   }

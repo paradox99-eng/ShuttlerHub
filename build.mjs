@@ -1,12 +1,9 @@
-import { copyFile, mkdir } from "node:fs/promises";
+import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+
 await mkdir("dist", { recursive: true });
 for (const file of [
-  "index.html",
-  "app.js",
-  "style.css",
-  "scoring.js",
   "icon.svg",
-  "flight.svg",
   "manifest.webmanifest",
   "offline.html",
   "sw.js",
@@ -14,8 +11,39 @@ for (const file of [
 ]) {
   await copyFile(file, "dist/" + file);
 }
-for (const file of ["supabase.js", "591.supabase.js"])
-  await copyFile(
-    "node_modules/@supabase/supabase-js/dist/umd/" + file,
-    "dist/" + file,
-  );
+
+// Give scripts a new URL only when their content changes.
+async function publishScripts(paths) {
+  const hash = createHash("sha256");
+  for (const path of paths) hash.update(await readFile(path));
+  const directory = "/assets/" + hash.digest("hex").slice(0, 16);
+  await mkdir("dist" + directory, { recursive: true });
+  for (const path of paths) {
+    await copyFile(path, "dist" + directory + "/" + path.split("/").pop());
+  }
+  return directory;
+}
+
+const sdk = "node_modules/@supabase/supabase-js/dist/umd/";
+const vendor = await publishScripts([
+  sdk + "supabase.js",
+  sdk + "591.supabase.js",
+]);
+const app = await publishScripts(["app.js", "scoring.js"]);
+
+// Ship the complete first screen in one compressed response.
+const css = await readFile("style.css", "utf8");
+const shuttle = await readFile("flight.svg", "base64");
+const page = (await readFile("index.html", "utf8"))
+  .replace(
+    '<link rel="stylesheet" href="style.css" />',
+    "<style>" + css + "</style>",
+  )
+  .replace(
+    'src="flight.svg"',
+    'src="data:image/svg+xml;base64,' + shuttle + '"',
+  )
+  .replace('src="/supabase.js"', 'src="' + vendor + '/supabase.js"')
+  .replace('src="app.js"', 'src="' + app + '/app.js"')
+  .replace('href="scoring.js"', 'href="' + app + '/scoring.js"');
+await writeFile("dist/index.html", page);
