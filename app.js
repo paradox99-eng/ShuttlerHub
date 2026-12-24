@@ -11,12 +11,13 @@ function check(r) {
   if (r.error) throw r.error;
   return r.data;
 }
+const notice = $("notice");
 let noticeTimer;
 function say(s) {
-  (overlay.open ? overlay : document.querySelector("main")).append($("notice"));
-  $("notice").textContent = s;
+  (overlay.open ? overlay : document.querySelector("main")).append(notice);
+  notice.textContent = s;
   clearTimeout(noticeTimer);
-  noticeTimer = setTimeout(() => ($("notice").textContent = ""), 4500);
+  noticeTimer = setTimeout(() => (notice.textContent = ""), 4500);
 }
 async function run(fn) {
   if (busy) return say("Saving changes. Please wait and try again.");
@@ -42,21 +43,61 @@ function btn(t, fn) {
   e.onclick = () => run(fn);
   return e;
 }
-async function update(m, p) {
-  let points = p === 0 ? m.points.slice(0, -1) : [...m.points, p];
-  let r = check(
+// Collect taps for the active match while the previous write is in flight.
+let pendingScore = null;
+function queuePoint(match, side) {
+  if (pendingScore?.id === match.id) {
+    pendingScore.taps.push(side);
+    return;
+  }
+  return run(async () => {
+    const batch = { id: match.id, taps: [side] };
+    pendingScore = batch;
+    let saved = [...match.points];
+    try {
+      while (batch.taps.length) {
+        const points = [...saved];
+        for (const tap of batch.taps.splice(0)) {
+          if (score({ ...match, points }).winner) break;
+          points.push(tap);
+        }
+        if (points.length === saved.length) {
+          await load();
+          break;
+        }
+        await savePoints(match.id, saved, points);
+        saved = points;
+        if (!batch.taps.length) await load();
+      }
+    } catch (error) {
+      pendingScore = null;
+      await load();
+      throw error;
+    } finally {
+      pendingScore = null;
+    }
+  });
+}
+
+async function savePoints(id, previous, points) {
+  const rows = check(
     await db
       .from("matches")
       .update({ points })
-      .eq("id", m.id)
-      .eq("points", "{" + m.points.join(",") + "}")
+      .eq("id", id)
+      .eq("points", "{" + previous.join(",") + "}")
       .select("id"),
   );
-  if (!r.length) {
-    await load();
+  if (!rows.length)
     throw Error("Score changed. Check the latest score before retrying.");
+}
+
+async function undoPoint(match) {
+  try {
+    await savePoints(match.id, match.points, match.points.slice(0, -1));
+  } finally {
+    await load();
   }
-  await load();
 }
 let focusMatch = null;
 const timers = new Map();
@@ -76,17 +117,20 @@ function saveTimer(key, value) {
 let overlay = document.createElement("dialog");
 overlay.className = "score-overlay";
 overlay.setAttribute("aria-label", "Match scoreboard");
+// Refresh the card without removing a notification displayed inside the dialog.
+const board = document.createElement("div");
+overlay.append(board);
 document.body.append(overlay);
 overlay.addEventListener("close", () => {
   if (!overlay.open) {
     focusMatch = null;
-    document.querySelector("main").append($("notice"));
-    overlay.replaceChildren();
+    document.querySelector("main").append(notice);
+    board.replaceChildren();
   }
 });
 function openBoard(m) {
   focusMatch = m.id;
-  overlay.replaceChildren(card(m, true));
+  board.replaceChildren(card(m, true));
   if (!overlay.open) overlay.showModal();
   tickTimers();
 }
@@ -151,7 +195,8 @@ function card(m, expanded = false) {
       x.append(service);
     }
     if (admin && !s.winner) {
-      let b = btn("+1 point", () => update(m, i));
+      const b = el("button", "+1 point");
+      b.onclick = () => queuePoint(m, i);
       b.className = "point-button";
       x.append(b);
     }
@@ -232,7 +277,7 @@ function card(m, expanded = false) {
   if (admin) {
     let n = el("nav", "");
     if (m.points.length && !(m.tournament_id && s.winner))
-      n.append(btn("Undo", () => update(m, 0)));
+      n.append(btn("Undo", () => undoPoint(m)));
     if (!m.tournament_id)
       n.append(
         btn(m.published ? "Unpublish" : "Publish", async () => {
@@ -366,7 +411,7 @@ async function load() {
   }
   if (focusMatch && overlay.open) {
     const match = matches.find((m) => m.id === focusMatch);
-    if (match) overlay.replaceChildren(card(match, true));
+    if (match) board.replaceChildren(card(match, true));
     else overlay.close();
   }
   $("watch").textContent = live.length
@@ -446,8 +491,8 @@ async function session() {
     snapshot = "";
     roster = [];
     seeds = [];
-    document.querySelector("main").append($("notice"));
-    overlay.replaceChildren();
+    document.querySelector("main").append(notice);
+    board.replaceChildren();
     focusMatch = null;
     overlay.close();
     for (const id of [

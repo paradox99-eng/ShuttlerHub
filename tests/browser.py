@@ -5,7 +5,8 @@ w=sync_playwright().start()
 browser=w.chromium.launch(executable_path=__import__('os').getenv('CHROMIUM_PATH'))
 p=browser.new_page(viewport={'width':390,'height':840},service_workers='block',reduced_motion='reduce')
 p.set_default_timeout(6000)
-p.on('pageerror',lambda e: print('ERROR',e))
+errors=[]
+p.on('pageerror',lambda e: errors.append(str(e)))
 p.route('**/supabase.js',lambda r:r.fulfill(path='tests/mock.js',content_type='application/javascript',headers={'access-control-allow-origin':'*'}))
 p.goto('http://127.0.0.1:8080/')
 p.wait_for_timeout(250)
@@ -63,7 +64,30 @@ assert p.locator('#cups button').count()==2
 p.evaluate('state.matches.slice(0,2).forEach(m=>m.points=Array(21).fill(1));reloadData()')
 p.wait_for_timeout(550)
 assert p.locator('#cups button').count()==3
-click('#cups button >> nth=2');p.keyboard.press('Escape')
+# Simulate overlapping taps and a busy notification during a cup final.
+click('#cups button >> nth=2')
+p.evaluate("""() => {
+  const buttons = document.querySelectorAll("dialog[open] .point-button");
+  for (const side of [0, 1, 0, 1, 0]) buttons[side].click();
+  document.querySelector("dialog[open] nav button")?.click();
+}""")
+p.wait_for_selector('body:not([aria-busy])')
+assert p.evaluate('state.matches[0].points') == [1,2,1,2,1]
+p.evaluate("""() => {
+  const button = document.querySelector("dialog[open] .point-button");
+  for (let i=0; i<25; i++) button.click();
+  document.querySelector("dialog[open] nav button").click();
+}""")
+p.wait_for_selector('body:not([aria-busy])')
+assert p.evaluate('state.matches[0].points.length') == 23
+assert 'MATCH COMPLETE' in p.inner_text('dialog[open]')
+for attempt in range(2):
+ p.keyboard.press('Escape')
+ p.wait_for_selector('main > #notice',state='attached')
+ assert p.locator('#notice').count() == 1
+ assert 'null' not in p.inner_text('main')
+ if attempt == 0: click('#cups button >> nth=2')
+assert not errors, errors
 click('#login');p.wait_for_timeout(100)
 assert not p.locator('.point-button').count()
 print('PASS')
