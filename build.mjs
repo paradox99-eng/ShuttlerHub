@@ -34,6 +34,7 @@ const app = await publishScripts([
   "scoring.js",
   "motion.js",
   "arena.js",
+  "lite.js",
   "node_modules/three/build/three.module.min.js",
   "node_modules/three/LICENSE",
 ]);

@@ -740,10 +740,10 @@ html[data-motion="off"] dialog::backdrop {
   transition: none !important;
 }
 @media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after,
-  dialog::backdrop {
+  html:not([data-motion="on"]) *,
+  html:not([data-motion="on"]) *::before,
+  html:not([data-motion="on"]) *::after,
+  html:not([data-motion="on"]) dialog::backdrop {
     animation: none !important;
     transition: none !important;
   }

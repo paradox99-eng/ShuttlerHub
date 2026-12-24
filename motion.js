@@ -2,9 +2,10 @@
 const root = document.documentElement;
 const reduce = matchMedia("(prefers-reduced-motion: reduce)");
 const toggle = document.getElementById("motion");
-const canvas = document.createElement("canvas");
+let canvas = document.createElement("canvas");
 canvas.setAttribute("aria-hidden", "true");
-let paused = false,
+let optedIn = false,
+  paused = false,
   arena,
   loading,
   failed = false,
@@ -14,7 +15,7 @@ let paused = false,
 try {
   paused = localStorage.getItem("hub-motion") === "off";
 } catch {}
-const enabled = () => !reduce.matches && !paused;
+const enabled = () => !paused && (!reduce.matches || optedIn);
 // Use only motion events the browser already permits. No sensor data leaves this page.
 window.addEventListener(
   "deviceorientation",
@@ -33,9 +34,24 @@ const observer = window.IntersectionObserver
         if (entry.target === current) activate(entry.isIntersecting);
     })
   : null;
-if (!observer || !window.ResizeObserver) failed = true;
 let inView = false;
+let lightweight =
+  lowData || !window.ResizeObserver || !window.WebGL2RenderingContext;
+let version = 0;
+
+async function loadRenderer() {
+  if (lightweight) {
+    canvas.dataset.renderer = "2d";
+    const { createLite } = await import("./lite.js");
+    return createLite(canvas);
+  }
+  canvas.dataset.renderer = "3d";
+  const { createArena } = await import("./arena.js");
+  return createArena(canvas);
+}
+
 async function activate(visible) {
+  const attempt = ++version;
   inView = visible;
   if (
     !ready ||
@@ -43,42 +59,49 @@ async function activate(visible) {
     !visible ||
     document.hidden ||
     !enabled() ||
-    failed ||
-    lowData
+    failed
   ) {
     arena?.stop();
     return;
   }
-  const host = current,
-    key = signature;
+  const host = current;
   try {
-    if (!loading)
-      loading = import("./arena.js").then((m) => m.createArena(canvas));
-    arena = await loading;
-    if (!arena) throw Error("3D unavailable");
+    loading ??= loadRenderer();
+    const renderer = await loading;
     if (
-      !inView ||
+      attempt !== version ||
       current !== host ||
-      signature !== key ||
-      document.hidden ||
-      !enabled()
+      !enabled() ||
+      document.hidden
     )
       return;
+    if (!renderer) throw Error("No rendering context");
+    arena = renderer;
     if (canvas.parentElement !== host) host.append(canvas);
     arena.show(host.dataset.scene, host.dataset.serve);
     host.classList.add("rendered");
   } catch {
-    fallback();
+    if (attempt === version) fallback();
   }
 }
+
 function fallback() {
-  failed = true;
   arena?.stop();
   canvas.remove();
   current?.classList.remove("rendered");
-  document.querySelector(".scene-switch").hidden = true;
+  if (lightweight) {
+    failed = true;
+    document.querySelector(".scene-switch").hidden = true;
+    return;
+  }
+  // A canvas bound to WebGL cannot subsequently get a 2D context.
+  lightweight = true;
+  canvas = document.createElement("canvas");
+  canvas.setAttribute("aria-hidden", "true");
+  arena = loading = null;
+  activate(inView);
 }
-canvas.addEventListener("webglcontextlost", fallback);
+canvas.addEventListener("webglcontextlost", fallback, { once: true });
 export function syncScene() {
   const dialog = document.querySelector("dialog[open]");
   const host = dialog
@@ -86,27 +109,28 @@ export function syncScene() {
     : document.querySelector("[data-page]:not([hidden]) [data-scene]");
   const key = host?.dataset.scene + "|" + (host?.dataset.serve || "");
   if (host === current && signature === key && enabled()) return;
+  ++version;
   observer?.disconnect();
   arena?.stop();
   current?.classList.remove("rendered");
   current = null;
-  if (!enabled() || !host || lowData || failed) {
+  if (!enabled() || !host || failed) {
     canvas.remove();
     return;
   }
   current = host;
   signature = key;
   inView = false;
-  observer.observe(host);
+  if (observer) observer.observe(host);
+  else activate(true);
 }
 function options() {
   root.dataset.motion = enabled() ? "on" : "off";
-  toggle.hidden = reduce.matches;
-  toggle.textContent = paused ? "▶" : "Ⅱ";
-  toggle.title = paused ? "Play animations" : "Pause animations";
+  toggle.hidden = false;
+  toggle.textContent = enabled() ? "Ⅱ" : "▶";
+  toggle.title = enabled() ? "Pause animations" : "Play animations";
   toggle.setAttribute("aria-label", toggle.title);
-  document.querySelector(".scene-switch").hidden =
-    !enabled() || failed || lowData;
+  document.querySelector(".scene-switch").hidden = !enabled() || failed;
   if (!enabled()) {
     document
       .querySelectorAll(".announcement,.confetti")
@@ -116,13 +140,19 @@ function options() {
   syncScene();
 }
 toggle.onclick = () => {
-  paused = !paused;
+  paused = enabled();
+  optedIn = !paused && reduce.matches;
   try {
     localStorage.setItem("hub-motion", paused ? "off" : "on");
   } catch {}
   options();
 };
-reduce.addEventListener("change", options);
+function resetPreference() {
+  optedIn = false;
+  options();
+}
+if (reduce.addEventListener) reduce.addEventListener("change", resetPreference);
+else reduce.addListener(resetPreference);
 document.addEventListener("visibilitychange", () => activate(inView));
 document.querySelectorAll("[data-model]").forEach((button) => {
   button.onclick = () => {
@@ -130,27 +160,29 @@ document.querySelectorAll("[data-model]").forEach((button) => {
       other.setAttribute("aria-pressed", String(other === button));
     const host = document.querySelector(".hero [data-scene]");
     host.dataset.scene = button.dataset.model;
-    if (
-      current === host &&
-      arena &&
-      inView &&
-      signature === host.dataset.scene + "|"
-    )
-      arena.show(host.dataset.scene);
+    ready = true;
+    if (current === host && inView) {
+      signature = host.dataset.scene + "|";
+      activate(true);
+      return;
+    }
     syncScene();
   };
 });
 options();
 function start() {
   const init = () => {
+    if (ready) return;
     ready = true;
     activate(inView);
   };
   if (window.requestIdleCallback) requestIdleCallback(init, { timeout: 1500 });
   else setTimeout(init, 250);
 }
-if (document.readyState === "complete") start();
-else window.addEventListener("load", start, { once: true });
+requestAnimationFrame(start);
+window.addEventListener("pageshow", (event) => {
+  if (event.persisted) activate(inView);
+});
 
 function play(node, frames, duration = 400) {
   if (enabled() && node?.animate)

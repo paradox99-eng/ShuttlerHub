@@ -16,4 +16,4 @@ Vercel runs the scoring tests and publishes only dist. The service worker provid
 
 ## Motion
 
-Run `python tests/motion.py` after building to check the 3D scenes and static fallback. The test uses Playwright with software WebGL and the same mock data. The home scene switches between Shuttle, Smash and Court. Drag to rotate, or pause animations from the header. System reduced motion and data saver skip the 3D import. The app renders one visible scene at a time and keeps the scoring logic independent of the renderer.
+Run `python tests/motion.py` after building to check the 3D scenes and static fallback. The test uses Playwright with software WebGL and the same mock data. The home scene switches between Shuttle, Smash and Court. Drag to rotate, or pause animations from the header. Reduced motion starts paused with a manual Play button. Data saver, missing WebGL 2 and graphics context loss use animated 2D scenes. The app renders one visible scene at a time and keeps the scoring logic independent of the renderer.
