@@ -888,3 +888,11 @@ body[aria-busy] .point-button {
 .service-label {
   overflow-wrap: anywhere;
 }
+
+.wake-status {
+  color: var(--accent);
+  white-space: nowrap;
+}
+html:not([data-awake]) .wake-status {
+  display: none;
+}

@@ -6,6 +6,21 @@ browser=w.chromium.launch(executable_path=__import__('os').getenv('CHROMIUM_PATH
 p=browser.new_page(viewport={'width':390,'height':840},service_workers='block',reduced_motion='reduce')
 p.set_default_timeout(6000)
 errors=[]
+p.add_init_script("""
+window.locks = 0;
+Object.defineProperty(navigator, 'wakeLock', { value: {
+  async request(type) {
+    if (type !== 'screen') throw Error(type);
+    const lock = new EventTarget();
+    window.locks++;
+    lock.release = async () => {
+      window.locks--;
+      lock.dispatchEvent(new Event('release'));
+    };
+    return lock;
+  }
+}});
+""")
 p.on('pageerror',lambda e: errors.append(str(e)))
 p.route('**/supabase.js',lambda r:r.fulfill(path='tests/mock.js',content_type='application/javascript',headers={'access-control-allow-origin':'*'}))
 p.goto('http://127.0.0.1:8080/')
@@ -49,6 +64,7 @@ for n in [320,390,768,920,1360]:
  resize(n)
  for v in ['matches','history','tournaments','rankings','home']:
   nav(v);fits()
+assert p.evaluate('window.locks') == 0
 resize(360)
 click('#theme');p.reload();p.wait_for_selector('#featured article')
 assert p.get_attribute('html','data-theme')=='dark'
@@ -56,6 +72,19 @@ click('#theme')
 click('#login');fill('#email','test@example.com');click('#sendButton');fill('#otp','11111111');click('#verifyButton')
 assert p.inner_text('#authStatus')=='Bad code'
 fill('#otp','01234567');click('#verifyButton')
+nav('matches')
+p.wait_for_selector('#live .wake-status')
+assert p.evaluate('window.locks') == 1
+p.evaluate("""() => {
+  Object.defineProperty(document,'visibilityState',{value:'hidden',configurable:true});
+  document.dispatchEvent(new Event('visibilitychange'));
+}""")
+assert p.evaluate('window.locks') == 0
+p.evaluate("delete document.visibilityState; document.dispatchEvent(new Event('visibilitychange'))")
+p.wait_for_selector('#live .wake-status')
+assert p.evaluate('window.locks') == 1
+nav('rankings')
+assert p.evaluate('window.locks') == 0
 nav('matches')
 for b in ['Start timer','Pause','Resume','Stop timer','Restart']:
  click('#live button:text-is("'+b+'")')
@@ -112,6 +141,7 @@ def handle_point(dialog):
 p.on("dialog", handle_point)
 # Simulate overlapping taps and a busy notification during a cup final.
 click('#cups button >> nth=2')
+assert p.evaluate('window.locks') == 1
 p.select_option('dialog[open] .opening-server','b1')
 p.wait_for_selector('dialog[open] .score-team:nth-child(2) .is-serving')
 p.evaluate("""() => {
@@ -138,6 +168,7 @@ p.wait_for_selector('body:not([aria-busy])')
 assert prompts == [expected, expected]
 assert p.evaluate('state.matches[0].points.length') == 23
 assert 'MATCH COMPLETE' in p.inner_text('dialog[open]')
+assert p.evaluate('window.locks') == 0
 for attempt in range(2):
  p.keyboard.press('Escape')
  p.wait_for_selector('main > #notice',state='attached')

@@ -32,6 +32,7 @@ const vendor = await publishScripts([
 const app = await publishScripts([
   "app.js",
   "scoring.js",
+  "wake.js",
   "motion.js",
   "arena.js",
   "lite.js",

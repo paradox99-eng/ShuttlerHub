@@ -1,3 +1,4 @@
+import { screenWakeLock } from "./wake.js";
 import { syncScene, scoreMotion, announce } from "./motion.js";
 const { createClient } = window.supabase;
 const db = createClient(
@@ -47,6 +48,8 @@ function btn(t, fn) {
 // Collect taps for the active match while the previous write is in flight.
 let pendingScore = null;
 function queuePoint(match, side) {
+  if (!overlay.open) scoringId = String(match.id);
+  syncWakeLock();
   if (pendingScore?.id === match.id) {
     pendingScore.taps.push(side);
     return;
@@ -128,11 +131,37 @@ overlay.setAttribute("aria-label", "Match scoreboard");
 const board = document.createElement("div");
 overlay.append(board);
 document.body.append(overlay);
+const keepAwake = screenWakeLock(navigator.wakeLock, (active) => {
+  document.documentElement.toggleAttribute("data-awake", active);
+});
+let scoringId = null;
+function syncWakeLock() {
+  const page = document.querySelector("[data-page]:not([hidden]) .point-button");
+  const scope = overlay.open ? board : page?.closest("[data-page]");
+  let scoring = false;
+  if (admin && document.visibilityState === "visible" && scope) {
+    if (overlay.open || scope.dataset.page === "match") {
+      scoring = !!scope.querySelector(".point-button");
+    } else if (scoringId) {
+      scoring = [...scope.querySelectorAll(".match-card")].some(
+        (card) => card.dataset.match === scoringId && card.querySelector(".point-button"),
+      );
+    } else {
+      scoring = scope.dataset.page === "matches";
+    }
+  }
+  keepAwake(scoring);
+}
+document.addEventListener("visibilitychange", syncWakeLock);
+window.addEventListener("pagehide", () => keepAwake(false));
+window.addEventListener("pageshow", syncWakeLock);
+
 overlay.addEventListener("close", () => {
   if (!overlay.open) {
     focusMatch = null;
     document.querySelector("main").append(notice);
     board.replaceChildren();
+    syncWakeLock();
     syncScene();
   }
 });
@@ -140,6 +169,7 @@ function openBoard(m) {
   focusMatch = m.id;
   board.replaceChildren(card(m, true));
   if (!overlay.open) overlay.showModal();
+  syncWakeLock();
   tickTimers();
   syncScene();
 }
@@ -302,6 +332,11 @@ function card(m, expanded = false) {
           : ""),
     ),
   );
+  if (admin && !s.winner) {
+    const indicator = el("small", " · Screen awake");
+    indicator.className = "wake-status";
+    c.lastElementChild.append(indicator);
+  }
   if (admin && !m.points.length) c.append(openingControl(m));
   if (s.winner)
     c.append(
@@ -623,6 +658,7 @@ async function load() {
     if (target?.textContent === active.textContent)
       target.focus({ preventScroll: true });
   }
+  syncWakeLock();
   scoreMotion(matches, score);
   if (admin)
     for (const t of cups)
@@ -877,6 +913,7 @@ const pages = [
   "tournaments",
 ];
 function showView(view) {
+  scoringId = null;
   if (view.startsWith("match/")) view = "match";
   else if (view === "match") view = "home";
   renderSharedMatch();
@@ -890,6 +927,7 @@ function showView(view) {
     if (e.dataset.view === view) e.setAttribute("aria-current", "page");
     else e.removeAttribute("aria-current");
   });
+  syncWakeLock();
   syncScene();
 }
 function navigate(view) {
