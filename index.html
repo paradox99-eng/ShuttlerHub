@@ -164,6 +164,19 @@
           </section>
         </div>
       </section>
+      <dialog id="renameDialog" aria-labelledby="renameTitle">
+        <form id="renameForm">
+          <h2 id="renameTitle">Rename player</h2>
+          <p>This updates existing matches, rankings and cup brackets.</p>
+          <label for="newName">Player name</label>
+          <input id="newName" required maxlength="80" pattern=".*\S.*" />
+          <span role="alert" id="renameError"></span>
+          <div class="actions">
+            <button>Save name</button>
+            <button type="button" id="cancelRename">Cancel</button>
+          </div>
+        </form>
+      </dialog>
       <dialog id="auth" aria-labelledby="authTitle">
         <div class="auth-top">
           <span class="lock-mark" aria-hidden="true">✳</span>
@@ -247,7 +260,7 @@
             </form>
             <div class="roster-box">
               <small>REGISTERED PLAYERS</small>
-              <p id="roster"></p>
+              <div id="roster"></div>
             </div>
           </section>
           <section class="panel" data-page="create">

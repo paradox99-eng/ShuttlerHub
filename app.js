@@ -168,6 +168,21 @@ async function shareMatch(m) {
   }
 }
 
+async function deleteMatch(m) {
+  if (!admin || m.tournament_id) return;
+  const teams = m.team_a.join(" / ") + " vs " + m.team_b.join(" / ");
+  if (!confirm('Delete “' + m.name + '” (' + teams + ')? This permanently removes its score and shared link.')) return;
+  const rows = check(
+    await db.from("matches").delete()
+      .eq("id", m.id)
+      .is("tournament_id", null)
+      .eq("points", "{" + m.points.join(",") + "}")
+      .select("id"),
+  );
+  await load();
+  say(rows.length ? "Match deleted." : "Match changed or unavailable. Check the latest score.");
+}
+
 function card(m, expanded = false) {
   let s = score(m),
     c = el("article", "");
@@ -342,7 +357,7 @@ function card(m, expanded = false) {
   if (admin) {
     if (m.points.length && !(m.tournament_id && s.winner))
       n.append(btn("Undo", () => undoPoint(m)));
-    if (!m.tournament_id)
+    if (!m.tournament_id) {
       n.append(
         btn(m.published ? "Unpublish" : "Publish", async () => {
           check(
@@ -354,6 +369,10 @@ function card(m, expanded = false) {
           await load();
         }),
       );
+      const remove = btn("Delete match", () => deleteMatch(m));
+      remove.className = "delete-match";
+      n.append(remove);
+    }
   }
   if (m.published) {
     const share = el("button", navigator.share ? "Share match" : "Copy link");
@@ -536,8 +555,8 @@ async function load() {
   setStat("statLive", live.length);
   setStat("statHistory", finished.length);
   if (admin) {
-    $("roster").textContent =
-      roster.map((p) => p.name).join(" · ") || "No players yet.";
+    $("roster").replaceChildren(...roster.map(playerRow));
+    if (!roster.length) $("roster").textContent = "No players yet.";
     for (const id of ["a1", "a2", "b1", "b2"]) {
       const old = $(id).value;
       $(id).replaceChildren(
@@ -593,6 +612,7 @@ async function session() {
     generation++;
     snapshot = "";
     publicMatches = null;
+    $("renameDialog").close();
     roster = [];
     seeds = [];
     document.querySelector("main").append(notice);
@@ -719,6 +739,44 @@ $("verify").onsubmit = async (e) => {
     $("verifyButton").textContent = "Verify & sign in →";
   }
 };
+function playerRow(player) {
+  const row = el("div", "");
+  const edit = el("button", "Rename");
+  edit.setAttribute("aria-label", "Rename " + player.name);
+  edit.onclick = () => {
+    $("renameError").textContent = "";
+    $("newName").value = player.name;
+    $("renameDialog").showModal();
+    $("newName").select();
+    $("renameForm").onsubmit = (event) => {
+      event.preventDefault();
+      run(() => renamePlayer(player));
+    };
+  };
+  row.append(el("span", player.name), edit);
+  return row;
+}
+
+$("cancelRename").onclick = () => $("renameDialog").close();
+async function renamePlayer(player) {
+  const name = $("newName").value.trim();
+  if (!admin || name === player.name) return $("renameDialog").close();
+  const error = $("renameError");
+  if (!name) return void (error.textContent = "Enter a name.");
+  const { data, error: failure } = await db.from("players")
+    .update({ name }).eq("id", player.id).eq("name", player.name).select("id");
+  if (failure || !data?.length) {
+    error.textContent = failure?.code === "23505"
+      ? "A player already has that name."
+      : "Could not rename this player. Refresh and try again.";
+    return;
+  }
+  seeds = seeds.map((seed) => seed === player.name ? name : seed);
+  $("renameDialog").close();
+  await load();
+  say("Player renamed.");
+}
+
 $("player").onsubmit = (e) => {
   e.preventDefault();
   run(async () => {

@@ -68,7 +68,7 @@ function createClient() {
     from(table) {
       let data = state[table],
         out,
-        changes;
+        changes, deleting = false, filter = {};
       return {
         select() {
           return this;
@@ -92,14 +92,42 @@ function createClient() {
           changes = values;
           return this;
         },
+        delete() {
+          deleting = true;
+          return this;
+        },
+        is(k, v) {
+          return this.eq(k, v);
+        },
         eq(k, v) {
+          filter[k] = v;
           if (k === "id") {
             out = data.find((x) => x.id === v);
-            Object.assign(out, changes);
+
           }
           return this;
         },
         then(resolve) {
+          if (changes || deleting) {
+            if (!out || !signed || (deleting && out.tournament_id != null) ||
+                (filter.name && filter.name !== out.name) ||
+                (filter.points && filter.points !== "{" + out.points.join(",") + "}"))
+              return resolve({ data: [] });
+            if (deleting) data.splice(data.indexOf(out), 1);
+            else {
+              if (table === "players") {
+                if (data.some(p => p !== out && p.name.toLowerCase() === changes.name.toLowerCase()))
+                  return resolve({ error: { code: "23505" } });
+                const rename = n => n === out.name ? changes.name : n;
+                for (const m of state.matches) {
+                  m.team_a = m.team_a.map(rename);
+                  m.team_b = m.team_b.map(rename);
+                }
+                for (const t of state.tournaments) t.entrants = t.entrants.map(rename);
+              }
+              Object.assign(out, changes);
+            }
+          }
           resolve({ data: [out] });
         },
       };

@@ -855,3 +855,28 @@ body[aria-busy] .point-button {
 #notice {
   pointer-events: none;
 }
+
+#roster > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+}
+#roster > div + div {
+  border-top: 1px solid var(--line);
+}
+#roster span {
+  overflow-wrap: anywhere;
+}
+#roster button {
+  padding: 10px 14px;
+  font-size: 14px;
+}
+#renameError, .match-card nav .delete-match {
+  color: #b42336;
+}
+[data-theme="dark"] #renameError,
+[data-theme="dark"] .match-card nav .delete-match {
+  color: #ff9caa;
+}

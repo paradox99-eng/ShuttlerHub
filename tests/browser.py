@@ -22,7 +22,7 @@ p.goto(link)
 p.reload()
 p.wait_for_selector('#sharedMatch article')
 assert p.inner_text('#sharedMatch h3') == 'Friday doubles'
-assert not p.locator('#sharedMatch .point-button').count()
+assert not p.locator('#sharedMatch .point-button, .delete-match, #roster button').count()
 p.evaluate("Object.defineProperty(navigator, 'clipboard', {value: {writeText: url => window.copied = url}})")
 click('#sharedMatch .share-match')
 assert p.evaluate("window.copied") == link
@@ -132,6 +132,29 @@ for attempt in range(2):
  assert p.locator('#notice').count() == 1
  assert 'null' not in p.inner_text('main')
  if attempt == 0: click('#cups button >> nth=2')
+# A cup score cannot be individually deleted.
+nav('history')
+assert not p.locator('#history article:has-text("Club ·") .delete-match').count()
+nav('players')
+click('[aria-label="Rename Dev"]')
+fill('#newName','Karan')
+click('#renameForm button:text-is("Save name")')
+p.wait_for_selector('#renameError:has-text("already")')
+fill('#newName','Devin')
+click('#renameForm button:text-is("Save name")')
+p.wait_for_selector('[aria-label="Rename Devin"]')
+assert p.evaluate('state.tournaments[0].entrants[0]') == 'Devin'
+assert p.evaluate('state.matches.find(m=>m.id==="2").team_a[0]') == 'Devin'
+nav('history')
+assert p.locator('#history .delete-match').count() == 1
+p.remove_listener('dialog',handle_point)
+p.once('dialog',lambda d:d.dismiss())
+click('#history .delete-match')
+assert p.locator('#history .delete-match').count() == 1
+p.once('dialog',lambda d:d.accept())
+click('#history .delete-match')
+p.wait_for_selector('#history .delete-match',state='detached')
+assert not p.evaluate('state.matches.some(m=>m.id==="2")')
 assert not errors, errors
 click('#login');p.wait_for_timeout(100)
 assert not p.locator('.point-button').count()
