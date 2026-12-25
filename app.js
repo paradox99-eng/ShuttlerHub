@@ -60,6 +60,12 @@ function queuePoint(match, side) {
         const points = [...saved];
         for (const tap of batch.taps.splice(0)) {
           if (score({ ...match, points }).winner) break;
+          const next = [...points, tap];
+          if (
+            match.tournament_id &&
+            score({ ...match, points: next }).winner &&
+            !confirm("This point ends the match. Save it?")
+          ) break;
           points.push(tap);
         }
         if (points.length === saved.length) {

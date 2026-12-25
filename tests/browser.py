@@ -64,6 +64,14 @@ assert p.locator('#cups button').count()==2
 p.evaluate('state.matches.slice(0,2).forEach(m=>m.points=Array(21).fill(1));reloadData()')
 p.wait_for_timeout(550)
 assert p.locator('#cups button').count()==3
+prompts = []
+def handle_point(dialog):
+    prompts.append((dialog.type, dialog.message))
+    if len(prompts) == 1:
+        dialog.dismiss()
+    else:
+        dialog.accept()
+p.on("dialog", handle_point)
 # Simulate overlapping taps and a busy notification during a cup final.
 click('#cups button >> nth=2')
 p.evaluate("""() => {
@@ -79,6 +87,15 @@ p.evaluate("""() => {
   document.querySelector("dialog[open] nav button").click();
 }""")
 p.wait_for_selector('body:not([aria-busy])')
+expected = ("confirm", "This point ends the match. Save it?")
+assert prompts == [expected]
+# Cancel keeps the preceding rallies but discards the winning tap and extras.
+assert p.evaluate('state.matches[0].points.length') == 22
+assert p.inner_text('dialog[open] .score strong >> nth=0') == '20'
+assert 'MATCH POINT' in p.inner_text('dialog[open]')
+click('dialog[open] .point-button >> nth=0')
+p.wait_for_selector('body:not([aria-busy])')
+assert prompts == [expected, expected]
 assert p.evaluate('state.matches[0].points.length') == 23
 assert 'MATCH COMPLETE' in p.inner_text('dialog[open]')
 for attempt in range(2):
