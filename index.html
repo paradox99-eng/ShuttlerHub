@@ -100,7 +100,6 @@
           >
             ◑︎
           </button>
-          <button id="login">Admin login</button>
         </div>
       </div>
     </header>
@@ -112,7 +111,7 @@
           <div class="orbit" aria-hidden="true"></div>
           <img class="flight" fetchpriority="high" loading="eager" src="flight.svg" alt="" />
           <small>BADMINTON / SHUTTLERHUB</small>
-          <h1>Match centre<span>.</span></h1>
+          <h1>Live badminton scores<span>.</span></h1>
           <p>Live scores, results and player rankings.</p>
           <div class="actions">
             <button id="watch" data-view="matches">View matches →</button>
@@ -130,19 +129,19 @@
               <path
                 d="M9 9a4 4 0 0 0 0 6M15 9a4 4 0 0 1 0 6M6 5a9 9 0 0 0 0 14M18 5a9 9 0 0 1 0 14M12 12h.1"
               /></svg
-            ><span>Live matches<strong id="statLive">—</strong></span
+            ><span>Live matches<strong id="statLive" class="loading">Loading…</strong></span
             ><b>→</b>
           </button>
           <button data-view="history">
             <svg aria-hidden="true" viewBox="0 0 24 24">
               <path d="M3 11a9 9 0 1 1 2 7M3 5v6h6M12 7v6l3 2" /></svg
-            ><span>Completed<strong id="statHistory">—</strong></span
+            ><span>Completed<strong id="statHistory" class="loading">Loading…</strong></span
             ><b>→</b>
           </button>
           <button data-view="rankings">
             <svg aria-hidden="true" viewBox="0 0 24 24">
               <path d="M3 21V10h6v11zM9 21V3h6v18zM15 21V7h6v14z" /></svg
-            ><span>Ranked players<strong id="statRank">—</strong></span
+            ><span>Ranked players<strong id="statRank" class="loading">Loading…</strong></span
             ><b>→</b>
           </button>
         </div>
@@ -362,6 +361,12 @@
       </section>
       <p id="notice" role="status"></p>
     </main>
+    <footer>
+      <div class="footer-inner">
+        <a href="#home">ShuttlerHub</a>
+        <button id="login" type="button">Admin login</button>
+      </div>
+    </footer>
     <script>
       if ("serviceWorker" in navigator)
         navigator.serviceWorker.register("/sw.js").catch(console.warn);

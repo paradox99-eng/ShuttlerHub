@@ -405,6 +405,12 @@ function empty(title, hint, view) {
   );
   return box;
 }
+function setStat(id, value) {
+  const stat = $(id);
+  stat.classList.toggle("loading", value == null);
+  stat.textContent = value ?? "Loading…";
+}
+
 async function load() {
   const request = ++generation;
   // Only admins need brackets in the background for automatic round progression.
@@ -478,8 +484,8 @@ async function load() {
       ? card(live[0] || finished[0])
       : empty("Court is clear", "New matches will appear here.", "matches"),
   );
-  $("statLive").textContent = live.length;
-  $("statHistory").textContent = finished.length;
+  setStat("statLive", live.length);
+  setStat("statHistory", finished.length);
   if (admin) {
     $("roster").textContent =
       roster.map((p) => p.name).join(" · ") || "No players yet.";
@@ -556,7 +562,7 @@ async function session() {
       "b2",
     ])
       $(id).replaceChildren();
-    for (const id of ["statHistory", "statLive"]) $(id).textContent = "—";
+    for (const id of ["statHistory", "statLive", "statRank"]) setStat(id);
   }
   document.querySelectorAll("[data-admin]").forEach((e) => (e.hidden = !admin));
   showView(location.hash.slice(1) || "home");
@@ -948,7 +954,7 @@ function renderProfiles(matches) {
       }
   }
   let box = $("rankings");
-  $("statRank").textContent = data.size;
+  setStat("statRank", data.size);
   $("leaders").className = "";
   box.replaceChildren();
   $("leaders").replaceChildren();
