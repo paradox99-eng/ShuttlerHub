@@ -588,6 +588,34 @@ function renderSharedMatch() {
   );
 }
 
+const playerSearch = $("playerSearch");
+function normalizeName(name) {
+  return name.trim().replace(/\s+/g, " ").toLowerCase().normalize("NFC");
+}
+
+function filterHistory() {
+  const query = normalizeName(playerSearch.value);
+  const cards = $("history").querySelectorAll(".match-card");
+  let count = 0;
+  for (const card of cards) {
+    const matches = card.dataset.players.includes(query);
+    card.hidden = !matches;
+    if (matches) count++;
+  }
+  $("history").classList.toggle("one-result", count === 1);
+  $("clearSearch").hidden = !playerSearch.value;
+  $("noPlayerResults").hidden = !cards.length || count > 0;
+  $("resultCount").textContent = !cards.length ? "" :
+    count + (count === 1 ? " result" : " results");
+}
+
+playerSearch.addEventListener("input", filterHistory);
+$("clearSearch").onclick = () => {
+  playerSearch.value = "";
+  filterHistory();
+  playerSearch.focus();
+};
+
 async function load() {
   const request = ++generation;
   // Only admins need brackets in the background for automatic round progression.
@@ -627,7 +655,14 @@ async function load() {
     ["live", live],
     ["history", finished],
   ]) {
-    $(id).replaceChildren(...list.map((m) => card(m)));
+    $(id).replaceChildren(...list.map((m) => {
+      const item = card(m);
+      if (id === "history") {
+        // Separate players so a query cannot span two teammates' names.
+        item.dataset.players = [...m.team_a, ...m.team_b].map(normalizeName).join("\n");
+      }
+      return item;
+    }));
     if (!list.length)
       $(id).append(
         id === "live"
@@ -639,6 +674,7 @@ async function load() {
             ),
       );
   }
+  filterHistory();
   publicMatches = matches.filter((m) => m.published);
   renderSharedMatch();
   if (focusMatch && overlay.open) {
@@ -745,6 +781,8 @@ async function session() {
       "b2",
     ])
       $(id).replaceChildren();
+    playerSearch.value = "";
+    filterHistory();
     for (const id of ["statHistory", "statLive", "statRank"]) setStat(id);
   }
   document.querySelectorAll("[data-admin]").forEach((e) => (e.hidden = !admin));

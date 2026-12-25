@@ -67,6 +67,30 @@ for n in [320,390,768,920,1360]:
  for v in ['matches','history','tournaments','rankings','home']:
   nav(v);fits()
 assert p.evaluate('window.locks') == 0
+# Search only completed matches, including both doubles partners after a refresh.
+resize(320)
+nav('history')
+fill('#playerSearch','  ROHa  ')
+assert p.inner_text('#resultCount') == '1 result'
+assert p.inner_text('#history article:visible h3') == 'Club singles'
+fill('#playerSearch','Friday')
+p.wait_for_selector('#noPlayerResults')
+fill('#playerSearch',' banER ')
+p.wait_for_selector('#noPlayerResults')
+p.evaluate('state.matches[0].points=Array(42).fill(1); reloadData()')
+p.wait_for_selector('#history article:visible')
+assert p.inner_text('#history article:visible h3') == 'Friday doubles'
+for query in ['PARTHIB   du', 'rah', 'Abhishek', 'Dev']:
+ fill('#playerSearch', query)
+ fits()
+ assert p.locator('#history article:visible').count() == (2 if query == 'Dev' else 1)
+fill('#playerSearch','Friday')
+p.wait_for_selector('#noPlayerResults')
+click('#clearSearch')
+assert p.inner_text('#resultCount') == '2 results'
+assert p.locator('#history article:visible').count() == 2
+assert p.evaluate("document.activeElement.id") == 'playerSearch'
+nav('home')
 resize(360)
 click('#theme');p.reload();p.wait_for_selector('#featured article')
 assert p.get_attribute('html','data-theme')=='dark'

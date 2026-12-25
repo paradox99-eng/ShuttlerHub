@@ -917,3 +917,46 @@ html:not([data-awake]) .wake-status {
 .opening-receiver, #firstReceiver, #receiverLabel {
   min-width: 0;
 }
+
+.result-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 10px 2px 16px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  margin-bottom: 18px;
+}
+.result-search:focus-within {
+  outline: 2px solid var(--accent);
+}
+.result-search svg {
+  flex: 0 0 20px;
+  height: 20px;
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+#playerSearch {
+  flex: 1;
+  min-width: 0;
+  padding: 12px 0;
+  border: 0;
+  outline: none;
+}
+#playerSearch::-webkit-search-cancel-button {
+  display: none;
+}
+#clearSearch {
+  min-height: 44px;
+  font-size: 14px;
+}
+#resultCount {
+  color: var(--muted);
+  font-size: 14px;
+}
+#history.one-result > .match-card {
+  grid-column: 1 / -1;
+}
