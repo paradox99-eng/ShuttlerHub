@@ -487,6 +487,14 @@ dialog {
   font-variant-numeric: tabular-nums;
   margin: 14px 0;
 }
+.match-card nav {
+  flex-wrap: wrap;
+}
+.match-card nav .share-match {
+  color: var(--accent);
+  margin-left: auto;
+  min-height: 44px;
+}
 .match-card details,
 .match-card nav {
   margin-top: 16px;

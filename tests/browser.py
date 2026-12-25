@@ -11,9 +11,35 @@ p.route('**/supabase.js',lambda r:r.fulfill(path='tests/mock.js',content_type='a
 p.goto('http://127.0.0.1:8080/')
 p.wait_for_timeout(250)
 def resize(n):p.set_viewport_size({'width':n,'height':900})
+click=p.click
+# Public links work for spectators, including direct visits and live changes.
+resize(320)
+p.evaluate("Object.defineProperty(navigator, 'share', {value: data => window.shared = data})")
+click('#featured .share-match')
+link = p.evaluate("window.shared.url")
+assert link == 'http://127.0.0.1:8080/#match/1'
+p.goto(link)
+p.reload()
+p.wait_for_selector('#sharedMatch article')
+assert p.inner_text('#sharedMatch h3') == 'Friday doubles'
+assert not p.locator('#sharedMatch .point-button').count()
+p.evaluate("Object.defineProperty(navigator, 'clipboard', {value: {writeText: url => window.copied = url}})")
+click('#sharedMatch .share-match')
+assert p.evaluate("window.copied") == link
+p.evaluate("state.matches[0].points.push(2); reloadData()")
+p.wait_for_selector('#sharedMatch .score-team:nth-child(2) strong:text-is("1")')
+p.goto(link[:-1]+'2')
+p.wait_for_selector('#sharedMatch .complete')
+p.evaluate("state.matches[1].published = false; reloadData()")
+p.wait_for_selector('#sharedMatch .empty')
+assert not p.locator('#sharedMatch .share-match').count()
+p.goto(link[:-1]+'missing')
+p.wait_for_selector('#sharedMatch .empty')
+p.goto('http://127.0.0.1:8080/#home')
+p.reload()
+p.wait_for_selector('#featured article')
 resize(1360)
 resize(360)
-click=p.click
 fill=p.fill
 nav=lambda v:click('nav [data-view='+v+']')
 def fits():
@@ -47,7 +73,9 @@ for n in [320,390,768,920,1100,1360]:
  a,b=p.locator('#live .point-button').all()
  assert a.bounding_box()['y']==b.bounding_box()['y']
 resize(360)
-click('#live button:text-is("Unpublish")');click('#live button:text-is("Publish")')
+click('#live button:text-is("Unpublish")')
+assert not p.locator("#live .share-match").count()
+click('#live button:text-is("Publish")')
 nav('players');fill('#playerName','Ankit');click('#player button')
 nav('create');fill('#matchName','Test');p.select_option('#a1','1');p.select_option('#b1','1');click('#create button')
 assert 'distinct' in p.inner_text('#notice')

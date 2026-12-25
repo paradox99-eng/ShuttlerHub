@@ -146,6 +146,28 @@ function openBoard(m) {
 function timerKey(m, s) {
   return m.id + ":" + s.interval.key + ":" + m.points.join("");
 }
+function matchRoute(m) {
+  return "match/" + encodeURIComponent(m.id);
+}
+
+async function shareMatch(m) {
+  const url = location.origin + "/#" + matchRoute(m);
+  if (navigator.share) {
+    try {
+      await navigator.share({ title: "ShuttlerHub", text: m.name, url });
+      return;
+    } catch (error) {
+      if (error.name === "AbortError") return;
+    }
+  }
+  try {
+    await navigator.clipboard.writeText(url);
+    say("Match link copied.");
+  } catch {
+    window.prompt("Copy this match link", url);
+  }
+}
+
 function card(m, expanded = false) {
   let s = score(m),
     c = el("article", "");
@@ -316,8 +338,8 @@ function card(m, expanded = false) {
     stats.append(court);
   }
   c.append(stats);
+  const n = el("nav", "");
   if (admin) {
-    let n = el("nav", "");
     if (m.points.length && !(m.tournament_id && s.winner))
       n.append(btn("Undo", () => undoPoint(m)));
     if (!m.tournament_id)
@@ -332,8 +354,14 @@ function card(m, expanded = false) {
           await load();
         }),
       );
-    if (n.children.length) c.append(n);
   }
+  if (m.published) {
+    const share = el("button", navigator.share ? "Share match" : "Copy link");
+    share.className = "share-match";
+    share.onclick = () => shareMatch(m);
+    n.append(share);
+  }
+  if (n.children.length) c.append(n);
   return c;
 }
 function timerState(k, duration, now = Date.now()) {
@@ -411,6 +439,25 @@ function setStat(id, value) {
   stat.textContent = value ?? "Loading…";
 }
 
+// Reuse the public rows from the live feed, including on same-tab navigation.
+let publicMatches = null;
+function renderSharedMatch() {
+  const target = $("sharedMatch");
+  const route = location.hash.slice(1);
+  if (!route.startsWith("match/")) {
+    target.replaceChildren();
+    return;
+  }
+  if (!publicMatches) {
+    target.textContent = "Loading…";
+    return;
+  }
+  const match = publicMatches.find((m) => matchRoute(m) === route);
+  target.replaceChildren(
+    match ? card(match) : empty("Match unavailable", "Check the link or browse live matches.", "matches"),
+  );
+}
+
 async function load() {
   const request = ++generation;
   // Only admins need brackets in the background for automatic round progression.
@@ -462,6 +509,8 @@ async function load() {
             ),
       );
   }
+  publicMatches = matches.filter((m) => m.published);
+  renderSharedMatch();
   if (focusMatch && overlay.open) {
     const match = matches.find((m) => m.id === focusMatch);
     if (match) board.replaceChildren(card(match, true));
@@ -543,6 +592,7 @@ async function session() {
   if (!admin) {
     generation++;
     snapshot = "";
+    publicMatches = null;
     roster = [];
     seeds = [];
     document.querySelector("main").append(notice);
@@ -714,12 +764,16 @@ const pages = [
   "home",
   "players",
   "create",
+  "match",
   "matches",
   "history",
   "rankings",
   "tournaments",
 ];
 function showView(view) {
+  if (view.startsWith("match/")) view = "match";
+  else if (view === "match") view = "home";
+  renderSharedMatch();
   if (!pages.includes(view) || (!admin && ["players", "create"].includes(view)))
     view = "home";
   document
@@ -742,6 +796,7 @@ document
   .querySelectorAll("[data-view]")
   .forEach((e) => (e.onclick = () => navigate(e.dataset.view)));
 window.addEventListener("hashchange", () => {
+  overlay.close();
   showView(location.hash.slice(1));
   if (!admin && location.hash === "#tournaments") refresh();
 });
