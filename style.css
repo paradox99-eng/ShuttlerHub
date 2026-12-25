@@ -908,3 +908,12 @@ html:not([data-awake]) .wake-status {
   font-size: 19px;
   line-height: 1.25;
 }
+
+.doubles-lineup {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 175px), 1fr));
+  gap: 12px;
+}
+.opening-receiver, #firstReceiver, #receiverLabel {
+  min-width: 0;
+}

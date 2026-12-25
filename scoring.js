@@ -10,10 +10,24 @@ export function matchState(m) {
     streak = 0,
     longest = [0, 0],
     totals = [0, 0];
+  // Each entry is the zero-based index of the partner on that side's right.
+  const doubles = m.format === "doubles";
+  const right = [0, 0];
+  function startGame(game) {
+    right[server - 1] = game === 1
+      ? (m.first_server?.endsWith("2") ? 1 : 0)
+      : (m[`game${game}_server`] ?? 1) - 1;
+    right[2 - server] = (game === 1
+      ? m.first_receiver ?? 1
+      : m[`game${game}_receiver`] ?? 1) - 1;
+  }
+  if (doubles) startGame(1);
   for (let i = 0; i < m.points.length; i++) {
     let p = m.points[i];
     if (winner) break;
     streak = server === p ? streak + 1 : 1;
+    // Partners swap courts only when their side wins while serving.
+    if (doubles && server === p) right[p - 1] = 1 - right[p - 1];
     server = p;
     totals[p - 1]++;
     longest[p - 1] = Math.max(longest[p - 1], streak);
@@ -37,6 +51,7 @@ export function matchState(m) {
         break;
       }
       a = b = 0;
+      if (doubles) startGame(games.length + 1);
       interval = { seconds: 120, key: i + 1 };
     }
   }
@@ -47,7 +62,14 @@ export function matchState(m) {
       : b >= 20 && (b > a || b === 29)
         ? 2
         : 0;
+  const leftCourt = (server === 1 ? a : b) % 2 === 1;
+  function playerIndex(side) {
+    if (!doubles || winner) return null;
+    return leftCourt ? 1 - right[side - 1] : right[side - 1];
+  }
   return {
+    serverIndex: playerIndex(server),
+    receiverIndex: playerIndex(3 - server),
     a,
     b,
     wa,

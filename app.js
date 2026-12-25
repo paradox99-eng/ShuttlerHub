@@ -233,18 +233,34 @@ function serverOptions(select, teamA, teamB, selected) {
   if (select.selectedIndex < 0) select.selectedIndex = 0;
 }
 
-function openingControl(m) {
-  const label = el("label", "Who serves first?");
+function partnerOptions(select, players, selected) {
+  select.replaceChildren(...players.map((name, i) =>
+    new Option(name || "Player " + (i + 1), String(i + 1), false, i + 1 === Number(selected)),
+  ));
+}
+
+function openingControl(m, state, receiving = false) {
+  const game = state.games.length + 1;
+  const role = receiving ? "receiver" : "server";
+  const field = (game === 1 ? "first" : "game" + game) + "_" + role;
+  const label = el("label", receiving ? "Who receives first?" : "Who serves first?");
   const select = el("select", "");
-  select.className = "opening-server";
-  serverOptions(select, m.team_a, m.team_b, m.first_server || "a1");
+  select.className = "opening-" + role;
+  const allPlayers = field === "first_server";
+  const previous = m[field] ?? (allPlayers ? "a1" : 1);
+  if (allPlayers) {
+    serverOptions(select, m.team_a, m.team_b, previous);
+  } else {
+    const side = receiving ? 3 - state.server : state.server;
+    partnerOptions(select, side === 1 ? m.team_a : m.team_b, previous);
+  }
   select.onchange = () => {
-    const choice = select.value;
-    select.value = m.first_server || "a1";
+    const choice = allPlayers ? select.value : Number(select.value);
+    select.value = previous;
     run(async () => {
       const rows = check(
-        await db.from("matches").update({ first_server: choice })
-          .eq("id", m.id).eq("points", "{}").select("id"),
+        await db.from("matches").update({ [field]: choice })
+          .eq("id", m.id).eq("points", "{" + m.points.join(",") + "}").select("id"),
       );
       await load();
       if (!rows.length) say("Match changed. Check the latest score.");
@@ -311,8 +327,8 @@ function card(m, expanded = false) {
           ? "Serving · " + (n % 2 ? "Left" : "Right") + " court"
           : "Receiving",
       );
-      if (serving && m.format === "doubles" && !m.points.length) {
-        const player = team[m.first_server?.endsWith("2") ? 1 : 0];
+      if (m.format === "doubles") {
+        const player = team[serving ? s.serverIndex : s.receiverIndex];
         service.textContent = player + " · " + service.textContent;
       }
       service.className = "service-label" + (serving ? " is-serving" : "");
@@ -344,7 +360,14 @@ function card(m, expanded = false) {
     indicator.className = "wake-status";
     c.lastElementChild.append(indicator);
   }
-  if (admin && !m.points.length) c.append(openingControl(m));
+  if (admin && !s.winner && !s.a && !s.b) {
+    if (m.format === "doubles") {
+      const lineup = el("div", "");
+      lineup.className = "doubles-lineup";
+      lineup.append(openingControl(m, s), openingControl(m, s, true));
+      c.append(lineup);
+    } else if (!m.points.length) c.append(openingControl(m, s));
+  }
   if (s.winner)
     c.append(
       el("b", "Winner: " + (s.winner === 1 ? m.team_a : m.team_b).join(" / ")),
@@ -885,8 +908,14 @@ function updateServerChoices() {
   });
   const select = $("firstServer");
   serverOptions(select, team("a"), team("b"), select.value);
+  $("receiverLabel").hidden = count !== 2;
+  if (count === 2) {
+    const receiver = $("firstReceiver");
+    const opponents = team(select.value.startsWith("a") ? "b" : "a");
+    partnerOptions(receiver, opponents, receiver.value || 1);
+  }
 }
-for (const id of ["a1", "a2", "b1", "b2"]) $(id).onchange = updateServerChoices;
+for (const id of ["a1", "a2", "b1", "b2", "firstServer"]) $(id).onchange = updateServerChoices;
 $("format").onchange = () => {
   updateServerChoices();
   for (let id of ["a2label", "b2label"])
@@ -909,6 +938,7 @@ $("create").onsubmit = (e) => {
         format: $("format").value,
         best_of: Number($("best").value),
         first_server: $("firstServer").value,
+        first_receiver: doubles ? Number($("firstReceiver").value) : 1,
         team_a: names.slice(0, n),
         team_b: names.slice(n),
         published: $("publish").checked,
