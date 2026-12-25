@@ -1,14 +1,4 @@
-/* Broadcast graphics and scene controls */
-#motion {
-  background: #ffffff12;
-  color: #e3f6ff;
-  border-radius: 50%;
-  padding: 0;
-  width: 40px;
-  min-height: 40px;
-  font-size: 14px;
-}
-#motion:hover,
+/* Broadcast graphics */
 #theme:hover {
   color: var(--lime);
   background: #ffffff25;
@@ -90,7 +80,7 @@
   right: 0;
   width: 49%;
   top: 0;
-  bottom: 12%;
+  bottom: 0;
   z-index: 1;
 }
 .stage.rendered svg,
@@ -155,34 +145,6 @@
   height: 1px;
   animation-delay: -2.4s;
   background: linear-gradient(90deg, transparent, #99faff, transparent);
-}
-.scene-switch {
-  position: absolute;
-  z-index: 2;
-  right: 24.5%;
-  transform: translateX(50%);
-  bottom: 16px;
-  display: flex;
-  gap: 2px;
-  background: #041929bb;
-  border: 1px solid #bcebf342;
-  padding: 4px;
-  border-radius: 24px;
-}
-.scene-switch button {
-  background: none;
-  color: #daf4fe;
-  padding: 6px 15px;
-  min-height: 32px;
-  font-size: 12px;
-  border-radius: 20px;
-  transition:
-    background 0.22s,
-    color 0.22s;
-}
-.scene-switch [aria-pressed="true"] {
-  background: #d7fff4;
-  color: var(--night);
 }
 .spotlight {
   display: flex;
@@ -642,23 +604,13 @@ select:focus {
   .hero {
     padding-block: 38px;
   }
-  .hero .stage {
-    bottom: 15%;
-  }
   .spotlight .stage {
     height: 180px;
   }
-  .scene-switch button {
-    padding-inline: 10px;
-  }
 }
 @media (max-width: 650px) {
-  #motion {
-    width: 34px;
-    min-height: 34px;
-  }
   .hero {
-    padding: 24px 17px 77px;
+    padding: 24px 17px;
   }
   .hero small,
   .spotlight small {
@@ -668,28 +620,13 @@ select:focus {
   .hero .stage {
     width: 51%;
     top: 7%;
-    bottom: 25%;
+    bottom: 7%;
     right: 0%;
   }
   .orbit {
     height: auto;
     width: 56%;
     top: 39%;
-  }
-  .scene-switch {
-    bottom: 15px;
-    right: 50%;
-    width: calc(100% - 32px);
-  }
-  .scene-switch button {
-    flex: 1;
-  }
-  .hero:has(.scene-switch[hidden]) {
-    padding-bottom: 24px;
-  }
-  .hero:has(.scene-switch[hidden]) .lanes,
-  .hero:has(.scene-switch[hidden]) .orbit {
-    display: none;
   }
   .spotlight .stage {
     flex-basis: 37%;
@@ -723,8 +660,7 @@ select:focus {
   .header-actions {
     gap: 3px;
   }
-  #theme,
-  #motion {
+  #theme {
     width: 32px;
     min-height: 32px;
   }
@@ -732,18 +668,11 @@ select:focus {
     display: none;
   }
 }
-html[data-motion="off"] *,
-html[data-motion="off"] *::before,
-html[data-motion="off"] *::after,
-html[data-motion="off"] dialog::backdrop {
-  animation: none !important;
-  transition: none !important;
-}
 @media (prefers-reduced-motion: reduce) {
-  html:not([data-motion="on"]) *,
-  html:not([data-motion="on"]) *::before,
-  html:not([data-motion="on"]) *::after,
-  html:not([data-motion="on"]) dialog::backdrop {
+  *,
+  *::before,
+  *::after,
+  dialog::backdrop {
     animation: none !important;
     transition: none !important;
   }
@@ -846,11 +775,6 @@ html[data-motion="off"] dialog::backdrop {
 }
 .hero .stage.rendered ~ .flight {
   animation: none;
-}
-@media (max-width: 650px) {
-  html:not([data-motion]) .hero:has(.scene-switch[hidden]) {
-    padding-bottom: 77px;
-  }
 }
 @media (min-width: 901px) and (max-width: 960px) {
   .navigation button {

@@ -28,11 +28,28 @@ with sync_playwright() as playwright:
         assert page.locator("canvas").count() == 1
         assert page.evaluate("document.body.scrollWidth <= innerWidth")
 
+    page.add_init_script("localStorage.setItem('hub-motion', 'off')")
     page.goto(url)
+    assert page.locator('#motion, .scene-switch, [data-model]').count() == 0
     check_scene("shuttle")
-    for model in ["court", "smash", "shuttle"]:
-        page.click(f'[data-model="{model}"]')
-        check_scene(model)
+    def check_rotation():
+        for model in ["smash", "court", "shuttle"]:
+            page.wait_for_selector(f'.hero [data-scene="{model}"].rendered canvas', timeout=15000)
+            check_scene(model)
+        times = page.evaluate("window.sceneTimes")
+        assert len(times) == 4, times
+        assert all(9700 <= b-a <= 14000 for a,b in zip(times,times[1:])), times
+        print("Scene timings", times)
+
+    def track_rotation():
+        page.evaluate("""() => {
+          window.sceneTimes = [performance.now()];
+          new MutationObserver(() => sceneTimes.push(performance.now()))
+            .observe(document.querySelector('.hero .stage'), {attributes:true, attributeFilter:['data-scene']});
+        }""")
+
+    track_rotation()
+    check_rotation()
     visit("rankings")
     check_scene("podium")
     visit("tournaments")
@@ -48,17 +65,8 @@ with sync_playwright() as playwright:
     assert page.get_attribute(".serve-map", "data-serve") == "1-1-doubles"
     page.keyboard.press("Escape")
     visit("home")
-    page.click("#motion")
-    assert page.locator("canvas").count() == 0
-    page.click("#motion")
     check_scene("shuttle")
     page.emulate_media(reduced_motion="reduce")
-    page.wait_for_selector("canvas", state="detached")
-    assert page.is_hidden(".scene-switch")
-    assert page.is_visible("#motion")
-    page.click("#motion")
-    check_scene("shuttle")
-    page.emulate_media(reduced_motion="no-preference")
     page.set_viewport_size({"width": 1440, "height": 900})
     page.add_init_script("""const get = HTMLCanvasElement.prototype.getContext;
     HTMLCanvasElement.prototype.getContext = function(type,...args){
@@ -66,20 +74,9 @@ with sync_playwright() as playwright:
     }""")
     page.reload()
     page.wait_for_selector('canvas[data-renderer="2d"]')
-    assert page.is_visible(".scene-switch")
-    for model in ["shuttle", "smash", "court"]:
-        page.click(f'[data-model="{model}"]')
-        check_scene(model)
-        page.wait_for_timeout(180)
-        first = page.evaluate("document.querySelector('canvas').toDataURL()")
-        page.wait_for_timeout(360)
-        assert first != page.evaluate("document.querySelector('canvas').toDataURL()")
-    page.click("#motion")
-    page.wait_for_selector("canvas", state="detached")
-    page.reload()
-    page.wait_for_selector('html[data-motion="off"]')
-    page.click("#motion")
     check_scene("shuttle")
+    track_rotation()
+    check_rotation()
     assert page.is_visible("#featured article")
     assert not errors, errors
     browser.close()

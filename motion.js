@@ -1,26 +1,22 @@
 // One renderer follows the active view. Never wait for graphics to score a rally.
-const root = document.documentElement;
 const reduce = matchMedia("(prefers-reduced-motion: reduce)");
-const toggle = document.getElementById("motion");
+const hero = document.querySelector(".hero [data-scene]");
+const scenes = ["shuttle", "smash", "court"];
+const sceneDuration = 10_000;
+let sceneTimer;
 let canvas = document.createElement("canvas");
 canvas.setAttribute("aria-hidden", "true");
-let optedIn = false,
-  paused = false,
-  arena,
+let arena,
   loading,
   failed = false,
   current,
   signature,
   ready = false;
-try {
-  paused = localStorage.getItem("hub-motion") === "off";
-} catch {}
-const enabled = () => !paused && (!reduce.matches || optedIn);
 // Use only motion events the browser already permits. No sensor data leaves this page.
 window.addEventListener(
   "deviceorientation",
   (event) => {
-    if (enabled() && inView && !document.hidden && Number.isFinite(event.gamma))
+    if (!reduce.matches && inView && !document.hidden && Number.isFinite(event.gamma))
       arena?.orient(event.gamma);
   },
   { passive: true },
@@ -36,7 +32,7 @@ const observer = window.IntersectionObserver
   : null;
 let inView = false;
 let lightweight =
-  lowData || !window.ResizeObserver || !window.WebGL2RenderingContext;
+  reduce.matches || lowData || !window.ResizeObserver || !window.WebGL2RenderingContext;
 let version = 0;
 
 async function loadRenderer() {
@@ -51,6 +47,7 @@ async function loadRenderer() {
 }
 
 async function activate(visible) {
+  clearTimeout(sceneTimer);
   const attempt = ++version;
   inView = visible;
   if (
@@ -58,7 +55,6 @@ async function activate(visible) {
     !current ||
     !visible ||
     document.hidden ||
-    !enabled() ||
     failed
   ) {
     arena?.stop();
@@ -71,7 +67,6 @@ async function activate(visible) {
     if (
       attempt !== version ||
       current !== host ||
-      !enabled() ||
       document.hidden
     )
       return;
@@ -80,6 +75,16 @@ async function activate(visible) {
     if (canvas.parentElement !== host) host.append(canvas);
     arena.show(host.dataset.scene, host.dataset.serve);
     host.classList.add("rendered");
+    if (host === hero) {
+      sceneTimer = setTimeout(() => {
+        if (current !== hero || !inView || document.hidden) return;
+        const index = scenes.indexOf(hero.dataset.scene);
+        hero.dataset.scene = scenes[(index + 1) % scenes.length];
+        signature = hero.dataset.scene + "|";
+        activate(true);
+        play(canvas, [{ opacity: 0.2 }, { opacity: 1 }], 360);
+      }, sceneDuration);
+    }
   } catch {
     if (attempt === version) fallback();
   }
@@ -91,7 +96,7 @@ function fallback() {
   current?.classList.remove("rendered");
   if (lightweight) {
     failed = true;
-    document.querySelector(".scene-switch").hidden = true;
+    clearTimeout(sceneTimer);
     return;
   }
   // A canvas bound to WebGL cannot subsequently get a 2D context.
@@ -108,13 +113,14 @@ export function syncScene() {
     ? dialog.querySelector(".award, details[open] .serve-map")
     : document.querySelector("[data-page]:not([hidden]) [data-scene]");
   const key = host?.dataset.scene + "|" + (host?.dataset.serve || "");
-  if (host === current && signature === key && enabled()) return;
+  if (host === current && signature === key) return;
+  clearTimeout(sceneTimer);
   ++version;
   observer?.disconnect();
   arena?.stop();
   current?.classList.remove("rendered");
   current = null;
-  if (!enabled() || !host || failed) {
+  if (!host || failed) {
     canvas.remove();
     return;
   }
@@ -124,52 +130,8 @@ export function syncScene() {
   if (observer) observer.observe(host);
   else activate(true);
 }
-function options() {
-  root.dataset.motion = enabled() ? "on" : "off";
-  toggle.hidden = false;
-  toggle.textContent = enabled() ? "Ⅱ" : "▶";
-  toggle.title = enabled() ? "Pause animations" : "Play animations";
-  toggle.setAttribute("aria-label", toggle.title);
-  document.querySelector(".scene-switch").hidden = !enabled() || failed;
-  if (!enabled()) {
-    document
-      .querySelectorAll(".announcement,.confetti")
-      .forEach((el) => el.remove());
-    document.getAnimations?.().forEach((a) => a.cancel());
-  }
-  syncScene();
-}
-toggle.onclick = () => {
-  paused = enabled();
-  optedIn = !paused && reduce.matches;
-  try {
-    localStorage.setItem("hub-motion", paused ? "off" : "on");
-  } catch {}
-  options();
-};
-function resetPreference() {
-  optedIn = false;
-  options();
-}
-if (reduce.addEventListener) reduce.addEventListener("change", resetPreference);
-else reduce.addListener(resetPreference);
 document.addEventListener("visibilitychange", () => activate(inView));
-document.querySelectorAll("[data-model]").forEach((button) => {
-  button.onclick = () => {
-    for (const other of document.querySelectorAll("[data-model]"))
-      other.setAttribute("aria-pressed", String(other === button));
-    const host = document.querySelector(".hero [data-scene]");
-    host.dataset.scene = button.dataset.model;
-    ready = true;
-    if (current === host && inView) {
-      signature = host.dataset.scene + "|";
-      activate(true);
-      return;
-    }
-    syncScene();
-  };
-});
-options();
+syncScene();
 function start() {
   const init = () => {
     if (ready) return;
@@ -185,12 +147,12 @@ window.addEventListener("pageshow", (event) => {
 });
 
 function play(node, frames, duration = 400) {
-  if (enabled() && node?.animate)
+  if (!reduce.matches && node?.animate)
     node.animate(frames, { duration, easing: "cubic-bezier(.2,.78,.25,1)" });
 }
 document.addEventListener("pointerdown", (event) => {
   const b = event.target.closest(".point-button");
-  if (!b || !enabled()) return;
+  if (!b || reduce.matches) return;
   const ripple = document.createElement("i");
   ripple.style.left = event.offsetX + "px";
   ripple.style.top = event.offsetY + "px";
@@ -323,7 +285,7 @@ export function scoreMotion(matches, score) {
   if (
     winner &&
     Element.prototype.animate &&
-    enabled() &&
+    !reduce.matches &&
     !document.hidden &&
     (!document.querySelector("dialog[open]") ||
       document.querySelector(".score-overlay[open] .match-card")?.dataset
@@ -338,7 +300,7 @@ export function scoreMotion(matches, score) {
 }
 
 export function announce(label, teamA, teamB) {
-  if (!enabled()) return;
+  if (reduce.matches) return;
   document.querySelector(".announcement")?.remove();
   const panel = document.createElement("div");
   panel.className = "announcement";

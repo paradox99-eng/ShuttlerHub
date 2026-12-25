@@ -828,12 +828,6 @@ input[type="checkbox"] {
     gap: 8px;
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  html:not([data-motion="on"]) * {
-    animation: none !important;
-    transition: none !important;
-  }
-}
 body[aria-busy] .point-button {
   opacity: 0.65;
   cursor: progress;
