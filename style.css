@@ -880,3 +880,11 @@ body[aria-busy] .point-button {
 [data-theme="dark"] .match-card nav .delete-match {
   color: #ff9caa;
 }
+
+#firstServer, .opening-server, .match-card label {
+  min-width: 0;
+  max-width: 100%;
+}
+.service-label {
+  overflow-wrap: anywhere;
+}

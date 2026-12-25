@@ -183,6 +183,40 @@ async function deleteMatch(m) {
   say(rows.length ? "Match deleted." : "Match changed or unavailable. Check the latest score.");
 }
 
+function serverOptions(select, teamA, teamB, selected) {
+  const options = [];
+  for (const [side, players] of [["a", teamA], ["b", teamB]]) {
+    players.forEach((name, i) => {
+      const slot = side + (i + 1);
+      const label = "Team " + side.toUpperCase() + " · " + (name || "Player " + (i + 1));
+      options.push(new Option(label, slot, false, slot === selected));
+    });
+  }
+  select.replaceChildren(...options);
+  if (select.selectedIndex < 0) select.selectedIndex = 0;
+}
+
+function openingControl(m) {
+  const label = el("label", "Who serves first?");
+  const select = el("select", "");
+  select.className = "opening-server";
+  serverOptions(select, m.team_a, m.team_b, m.first_server || "a1");
+  select.onchange = () => {
+    const choice = select.value;
+    select.value = m.first_server || "a1";
+    run(async () => {
+      const rows = check(
+        await db.from("matches").update({ first_server: choice })
+          .eq("id", m.id).eq("points", "{}").select("id"),
+      );
+      await load();
+      if (!rows.length) say("Match changed. Check the latest score.");
+    });
+  };
+  label.append(select);
+  return label;
+}
+
 function card(m, expanded = false) {
   let s = score(m),
     c = el("article", "");
@@ -238,10 +272,12 @@ function card(m, expanded = false) {
         "small",
         serving
           ? "Serving · " + (n % 2 ? "Left" : "Right") + " court"
-          : s.server
-            ? "Receiving"
-            : "Awaiting serve",
+          : "Receiving",
       );
+      if (serving && m.format === "doubles" && !m.points.length) {
+        const player = team[m.first_server?.endsWith("2") ? 1 : 0];
+        service.textContent = player + " · " + service.textContent;
+      }
       service.className = "service-label" + (serving ? " is-serving" : "");
       x.append(service);
     }
@@ -266,8 +302,7 @@ function card(m, expanded = false) {
           : ""),
     ),
   );
-  if (!s.winner && !s.server)
-    c.append(el("small", "Opening server not recorded"));
+  if (admin && !m.points.length) c.append(openingControl(m));
   if (s.winner)
     c.append(
       el("b", "Winner: " + (s.winner === 1 ? m.team_a : m.team_b).join(" / ")),
@@ -565,6 +600,7 @@ async function load() {
       );
       $(id).value = old;
     }
+    updateServerChoices();
   }
   tickTimers();
   renderProfiles(matches);
@@ -787,7 +823,18 @@ $("player").onsubmit = (e) => {
     await load();
   });
 };
+function updateServerChoices() {
+  const count = $("format").value === "doubles" ? 2 : 1;
+  const team = (side) => Array.from({ length: count }, (_, i) => {
+    const input = $(side + (i + 1));
+    return input.value ? input.selectedOptions[0].textContent : "";
+  });
+  const select = $("firstServer");
+  serverOptions(select, team("a"), team("b"), select.value);
+}
+for (const id of ["a1", "a2", "b1", "b2"]) $(id).onchange = updateServerChoices;
 $("format").onchange = () => {
+  updateServerChoices();
   for (let id of ["a2label", "b2label"])
     $(id).hidden = $("format").value === "singles";
 };
@@ -807,6 +854,7 @@ $("create").onsubmit = (e) => {
         name: $("matchName").value.trim(),
         format: $("format").value,
         best_of: Number($("best").value),
+        first_server: $("firstServer").value,
         team_a: names.slice(0, n),
         team_b: names.slice(n),
         published: $("publish").checked,

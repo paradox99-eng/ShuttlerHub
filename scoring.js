@@ -5,7 +5,7 @@ export function matchState(m) {
     wb = 0,
     games = [],
     winner = 0,
-    server = 0,
+    server = m.first_server?.startsWith("b") ? 2 : 1,
     interval = null,
     streak = 0,
     longest = [0, 0],

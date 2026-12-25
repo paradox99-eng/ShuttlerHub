@@ -79,10 +79,20 @@ click('#live button:text-is("Publish")')
 nav('players');fill('#playerName','Ankit');click('#player button')
 nav('create');fill('#matchName','Test');p.select_option('#a1','1');p.select_option('#b1','1');click('#create button')
 assert 'distinct' in p.inner_text('#notice')
-p.select_option('#b1','2');click('#create button')
+p.select_option('#b1','2');p.select_option('#firstServer','b1');click('#create button')
 assert p.locator('#live article').count()==2
-nav('create');p.select_option('#format','doubles');p.select_option('#a2','0');p.select_option('#b2','3');click('#create button')
+assert p.evaluate('state.matches[0].first_server') == 'b1'
+assert p.inner_text('#live article:first-child .score-team:nth-child(2) .is-serving') == 'Serving · Right court'
+nav('create');p.select_option('#format','doubles');p.select_option('#a2','0');p.select_option('#b2','3');p.select_option('#firstServer','b2');click('#create button')
 assert p.locator('#live article').count()==3
+assert 'Ziya' in p.inner_text('#live article:first-child .is-serving')
+p.select_option('#live article:first-child .opening-server','a2')
+p.wait_for_selector('#live article:first-child .is-serving:has-text("Aarav")')
+click('#live article:first-child .point-button >> nth=1')
+p.wait_for_selector('#live article:first-child .opening-server',state='detached')
+click('#live article:first-child button:text-is("Undo")')
+p.wait_for_selector('#live article:first-child .is-serving:has-text("Aarav")')
+fits()
 nav('tournaments');fill('#cupName','Club')
 for i in [2,1,4,3]:click('#cupPlayers input >> nth='+str(i))
 click('#cupForm button')
@@ -102,6 +112,8 @@ def handle_point(dialog):
 p.on("dialog", handle_point)
 # Simulate overlapping taps and a busy notification during a cup final.
 click('#cups button >> nth=2')
+p.select_option('dialog[open] .opening-server','b1')
+p.wait_for_selector('dialog[open] .score-team:nth-child(2) .is-serving')
 p.evaluate("""() => {
   const buttons = document.querySelectorAll("dialog[open] .point-button");
   for (const side of [0, 1, 0, 1, 0]) buttons[side].click();
