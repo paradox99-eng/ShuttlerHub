@@ -960,3 +960,38 @@ html:not([data-awake]) .wake-status {
 #history.one-result > .match-card {
   grid-column: 1 / -1;
 }
+
+#cupForm, #doublesDraw, #cupPairs, #cupPairs fieldset {
+  min-width: 0;
+}
+#cupPairs > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 245px), 1fr));
+  gap: 14px;
+  margin-top: 12px;
+  padding: 16px;
+  border-radius: 14px;
+  background: var(--bg);
+}
+#cupPairs small {
+  grid-column: 1/-1;
+  color: var(--accent);
+  font-weight: 700;
+}
+#cupPairs fieldset {
+  border: none;
+  padding: 0;
+  margin: 0;
+}
+#cupPairs legend {
+  font-weight: 700;
+  font-size: 14px;
+}
+#cupPairs select {
+  display: block;
+  margin-top: 8px;
+  min-width: 0;
+}
+.bracket-slot, #cupPlayers span {
+  overflow-wrap: anywhere;
+}

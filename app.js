@@ -1,3 +1,4 @@
+import { bracketPlan, pendingFixtures } from "./cups.js";
 import { screenWakeLock } from "./wake.js";
 import { syncScene, scoreMotion, announce } from "./motion.js";
 const { createClient } = window.supabase;
@@ -775,6 +776,7 @@ async function session() {
       "cups",
       "roster",
       "cupPlayers",
+      "cupPairs",
       "a1",
       "b1",
       "a2",
@@ -1049,60 +1051,8 @@ $("theme").onclick = () => {
 };
 showView("home");
 
-function bracketPlan(t, matches) {
-  let result = [];
-  let count = t.entrants.length / 2;
-  for (let r = 1; count >= 1; r++, count /= 2) {
-    for (let slot = 0; slot < count; slot++) {
-      let a, b;
-      if (r === 1) {
-        a = t.entrants[slot * 2];
-        b = t.entrants[slot * 2 + 1];
-      } else {
-        let prev = [slot * 2, slot * 2 + 1].map((n) =>
-          matches.find(
-            (m) =>
-              m.tournament_id === t.id &&
-              m.bracket_round === r - 1 &&
-              m.bracket_slot === n,
-          ),
-        );
-        [a, b] = prev.map((m) => {
-          if (!m) return null;
-          let w = score(m).winner;
-          return w ? (w === 1 ? m.team_a : m.team_b)[0] : null;
-        });
-      }
-      let match = matches.find(
-        (m) =>
-          m.tournament_id === t.id &&
-          m.bracket_round === r &&
-          m.bracket_slot === slot,
-      );
-      result.push({ r, slot, a, b, match, count });
-    }
-  }
-  return result;
-}
 async function advanceCup(t, matches) {
-  let rows = bracketPlan(t, matches)
-    .filter((x) => !x.match && x.a && x.b)
-    .map((x) => ({
-      tournament_id: t.id,
-      bracket_round: x.r,
-      bracket_slot: x.slot,
-      name:
-        t.name +
-        " · " +
-        (x.count === 1 ? "Final" : "Round " + x.r) +
-        " / " +
-        (x.slot + 1),
-      format: "singles",
-      best_of: t.best_of,
-      team_a: [x.a],
-      team_b: [x.b],
-      published: t.published,
-    }));
+  const rows = pendingFixtures(t, matches);
   if (rows.length)
     check(
       await db.from("matches").upsert(rows, {
@@ -1112,6 +1062,57 @@ async function advanceCup(t, matches) {
     );
   return rows.length;
 }
+function updatePairOptions() {
+  const inputs = [...$("cupPairs").querySelectorAll("select")];
+  const selected = new Set(inputs.map((input) => input.value).filter(Boolean));
+  for (const input of inputs) {
+    for (const option of input.options) {
+      option.disabled = input.value !== option.value && selected.has(option.value);
+    }
+  }
+  const missing = inputs.length - roster.length;
+  $("drawHint").textContent = missing > 0
+    ? "Add " + missing + " more " + (missing === 1 ? "player" : "players") + " in Players to fill this draw."
+    : selected.size + " of " + inputs.length + " players selected. Each match pairs two teams.";
+}
+
+function renderDraw() {
+  const doubles = $("cupFormat").value === "doubles";
+  $("cupPlayers").hidden = $("singlesHint").hidden = doubles;
+  $("doublesDraw").hidden = !doubles;
+  if (!doubles) {
+    for (const input of $("cupPairs").querySelectorAll("select")) input.disabled = true;
+    return;
+  }
+  const previous = [...$("cupPairs").querySelectorAll("select")].map((input) => input.value);
+  const rounds = [];
+  for (let i = 0; i < Number($("cupSize").value); i++) {
+    if (i % 2 === 0) {
+      const pairing = el("div", "");
+      pairing.append(el("small", "Round 1 · Match " + (i / 2 + 1)));
+      rounds.push(pairing);
+    }
+    const team = el("fieldset", "");
+    team.append(el("legend", "Team " + (i + 1)));
+    for (let j = 0; j < 2; j++) {
+      const input = el("select", "");
+      input.required = true;
+      input.disabled = !doubles;
+      const label = "Player " + (j + 1);
+      input.setAttribute("aria-label", "Team " + (i + 1) + " " + label);
+      input.append(new Option(label, ""), ...roster.map(p => new Option(p.name, p.id)));
+      input.value = previous[i * 2 + j] || "";
+      if (input.selectedIndex < 0) input.selectedIndex = 0;
+      team.append(input);
+    }
+    rounds.at(-1).append(team);
+  }
+  $("cupPairs").replaceChildren(...rounds);
+  updatePairOptions();
+}
+$("cupFormat").onchange = $("cupSize").onchange = renderDraw;
+$("cupPairs").onchange = updatePairOptions;
+
 function seedLabel(name) {
   return seeds.includes(name) ? seeds.indexOf(name) + 1 + ". " + name : name;
 }
@@ -1119,6 +1120,7 @@ function renderCups(matches, cups) {
   let box = $("cups");
   box.replaceChildren();
   if (admin) {
+    renderDraw();
     $("cupPlayers").replaceChildren(
       ...roster.map((p) => {
         let l = el("label", "");
@@ -1141,7 +1143,9 @@ function renderCups(matches, cups) {
     let a = el("article", "");
     a.append(
       el("h3", t.name),
-      el("small", t.entrants.length + " players · Singles knockout"),
+      el("small", t.format === "doubles"
+        ? t.entrants.length / 2 + " teams · Doubles knockout"
+        : t.entrants.length + " players · Singles knockout"),
     );
     let grid = el("div", "");
     grid.className = "bracket";
@@ -1152,7 +1156,7 @@ function renderCups(matches, cups) {
       if (x.count === 1) n.classList.add("final-slot");
       n.append(
         el("small", x.count === 1 ? "Final" : "Round " + x.r),
-        el("p", (x.a || "TBD") + " vs " + (x.b || "TBD")),
+        el("p", (x.a?.join(" / ") || "TBD") + " vs " + (x.b?.join(" / ") || "TBD")),
       );
       if (x.match) {
         let s = score(x.match);
@@ -1160,8 +1164,8 @@ function renderCups(matches, cups) {
           el(
             "b",
             s.winner
-              ? "Winner: " +
-                  (s.winner === 1 ? x.match.team_a : x.match.team_b)[0]
+              ? (t.format === "doubles" ? "Winners: " : "Winner: ") +
+                  (s.winner === 1 ? x.match.team_a : x.match.team_b).join(" / ")
               : s.a + " – " + s.b,
           ),
         );
@@ -1191,17 +1195,24 @@ function renderCups(matches, cups) {
 $("cupForm").onsubmit = (e) => {
   e.preventDefault();
   run(async () => {
-    let entrants = [...seeds];
-    if (
-      ![4, 8, 16].includes(entrants.length) ||
-      new Set(entrants).size !== entrants.length
-    )
-      throw Error("Choose 4, 8 or 16 distinct player names.");
+    const format = $("cupFormat").value;
+    const doubles = format === "doubles";
+    const entrants = doubles
+      ? [...$("cupPairs").querySelectorAll("select")].map(
+          input => roster.find(player => player.id === input.value)?.name,
+        )
+      : [...seeds];
+    const count = doubles ? entrants.length / 2 : entrants.length;
+    if (![4, 8, 16].includes(count) || entrants.some(name => !name) ||
+        new Set(entrants).size !== entrants.length)
+      throw Error(doubles ? "Choose two distinct players per team without repeats."
+        : "Choose 4, 8 or 16 distinct player names.");
     let t = check(
       await db
         .from("tournaments")
         .insert({
           name: $("cupName").value.trim(),
+          format,
           entrants,
           best_of: Number($("cupBest").value),
           published: $("cupPublic").checked,
@@ -1211,6 +1222,8 @@ $("cupForm").onsubmit = (e) => {
     );
     seeds = [];
     $("cupForm").reset();
+    $("cupPairs").replaceChildren();
+    renderDraw();
     await advanceCup(t, []);
     await load();
     say("Tournament created");

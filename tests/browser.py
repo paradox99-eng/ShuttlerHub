@@ -253,8 +253,48 @@ p.once('dialog',lambda d:d.accept())
 click('#history .delete-match')
 p.wait_for_selector('#history .delete-match',state='detached')
 assert not p.evaluate('state.matches.some(m=>m.id==="2")')
+# Build a public doubles draw alongside a private singles cup.
+p.evaluate("""() => {
+  for (let i=5; i<8; i++) state.players.push({id:"guest-"+i,name:"Guest "+i});
+  reloadData();
+}""")
+nav('tournaments')
+p.wait_for_selector('#cupPlayers label:nth-child(8)')
+p.select_option('#cupFormat','doubles')
+p.select_option('#cupSize','8')
+assert p.locator('#cupPairs select').count() == 16
+p.select_option('#cupSize','4')
+resize(320)
+fits()
+for i, name in enumerate(["Aarav","Devin","Karan","Ziya","Ankit","Guest 5","Guest 6","Guest 7"]):
+ p.locator('#cupPairs select').nth(i).select_option(label=name)
+assert p.locator('#cupPairs select').nth(1).locator('option[value="0"]').is_disabled()
+fill('#cupName','Pairs')
+click('#cupPublic')
+click('#cupForm button')
+p.wait_for_selector('#cups article:first-child:has-text("Doubles knockout")')
+assert p.evaluate('state.tournaments[0].format') == 'doubles'
+assert p.evaluate('state.matches[0].published') is True
+assert p.evaluate('state.matches[0].format') == 'doubles'
+p.evaluate("""() => {
+  const cup = state.tournaments[0];
+  for (const m of state.matches.filter(m=>m.tournament_id===cup.id))
+    m.points = Array(21).fill(m.bracket_slot === 0 ? 2 : 1);
+  reloadData();
+}""")
+p.wait_for_selector('#cups article:first-child .final-slot button')
+assert p.evaluate('state.matches[0].team_a') == ['Karan','Ziya']
+assert p.evaluate('state.matches[0].team_b') == ['Ankit','Guest 5']
+click('#cups article:first-child .final-slot button')
+assert p.locator('dialog[open] .opening-server option').count() == 4
+p.keyboard.press('Escape')
+p.evaluate('state.matches[0].points=Array(21).fill(2);reloadData()')
+p.wait_for_selector('#cups article:first-child .final-slot:has-text("Winners: Ankit / Guest 5")')
+fits()
 assert not errors, errors
 click('#login');p.wait_for_timeout(100)
 assert not p.locator('.point-button').count()
+p.wait_for_selector('#cups .final-slot:has-text("Winners: Ankit / Guest 5")')
+assert p.locator('#cups article').count() == 1
 print('PASS')
 browser.close()

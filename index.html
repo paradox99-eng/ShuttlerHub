@@ -377,6 +377,12 @@
         <section class="panel" data-admin hidden>
           <h3>Create knockout cup</h3>
           <form id="cupForm">
+            <label>Match format
+              <select id="cupFormat">
+                <option value="singles">Singles</option>
+                <option value="doubles">Doubles</option>
+              </select>
+            </label>
             <label
               >Tournament name<input
                 id="cupName"
@@ -391,7 +397,18 @@
                 <option value="3">Best of three</option>
               </select>
             </label>
-            <p>Select 4, 8 or 16 distinct singles players in seed order.</p>
+            <p id="singlesHint">Select 4, 8 or 16 distinct singles players in seed order.</p>
+            <div id="doublesDraw" hidden>
+              <label>Draw size
+                <select id="cupSize">
+                  <option value="4">4 teams · 8 players</option>
+                  <option value="8">8 teams · 16 players</option>
+                  <option value="16">16 teams · 32 players</option>
+                </select>
+              </label>
+              <p id="drawHint" role="status"></p>
+              <div id="cupPairs"></div>
+            </div>
             <div id="cupPlayers"></div>
             <label class="publish-row"
               ><input type="checkbox" id="cupPublic" /> Publish bracket and
