@@ -8,6 +8,7 @@ for (const file of [
   "offline.html",
   "sw.js",
   "og-image.png",
+  "shuttlerhub-preview.jpg",
 ]) {
   await copyFile(file, "dist/" + file);
 }
