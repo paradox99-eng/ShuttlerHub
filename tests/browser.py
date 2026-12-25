@@ -95,6 +95,29 @@ click('dialog[open] .point-button >> nth=1')
 assert p.inner_text('dialog[open] .score strong >> nth=1')=='1'
 click('dialog[open] button:text-is("Undo")')
 assert 'Pause' in p.inner_text('dialog[open]')
+# Check the same scorer view across breaks, undo, and a burst across 11.
+assert not p.locator('dialog[open] .change-ends').count()
+p.evaluate("state.matches[0].points=Array(20).fill(1); reloadData()")
+p.wait_for_selector('dialog[open] .score strong:text-is("20")')
+click('dialog[open] .point-button >> nth=0')
+p.wait_for_selector('dialog[open] .change-ends:has-text("before game 2")')
+click('dialog[open] button:text-is("Start timer")')
+assert 'Change ends' in p.inner_text('dialog[open] .change-ends')
+click('dialog[open] button:text-is("Undo")')
+p.wait_for_selector('dialog[open] .change-ends',state='detached')
+p.evaluate("state.matches[0].points=[...Array(21).fill(1),...Array(21).fill(2),...Array(9).fill(2)]; reloadData()")
+p.wait_for_selector('dialog[open] .score strong:text-is("9")')
+p.evaluate('''() => {
+  const b = document.querySelectorAll('dialog[open] .point-button')[1];
+  b.click(); b.click(); b.click();
+}''')
+p.wait_for_selector('body:not([aria-busy])')
+assert 'Change ends' in p.inner_text('#notice')
+assert p.inner_text('dialog[open] .score strong >> nth=1') == '12'
+click('dialog[open] button:text-is("Undo")')
+p.wait_for_selector('dialog[open] .change-ends:has-text("Game 3")')
+p.evaluate("state.matches[0].points=Array(11).fill(1); reloadData()")
+p.wait_for_selector('dialog[open] .change-ends',state='detached')
 click('dialog[open] .board-expand')
 assert p.locator('#live details[open]').count()
 for n in [320,390,768,920,1100,1360]:

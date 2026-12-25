@@ -56,6 +56,7 @@ export function matchState(m) {
     winner,
     server,
     interval,
+    changeEnds: interval !== null && (interval.seconds === 120 || games.length === 2),
     totals,
     longest,
     gamePoint,

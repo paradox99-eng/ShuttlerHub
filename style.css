@@ -896,3 +896,15 @@ body[aria-busy] .point-button {
 html:not([data-awake]) .wake-status {
   display: none;
 }
+
+.change-ends {
+  flex: 1 0 100%;
+  display: grid;
+  gap: 4px;
+  color: var(--accent);
+  font-size: 14px;
+}
+.change-ends strong {
+  font-size: 19px;
+  line-height: 1.25;
+}

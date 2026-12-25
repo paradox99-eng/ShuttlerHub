@@ -58,18 +58,22 @@ function queuePoint(match, side) {
     const batch = { id: match.id, taps: [side] };
     pendingScore = batch;
     let saved = [...match.points];
+    let state = score(match);
+    let switchSides = false;
     try {
       while (batch.taps.length) {
         const points = [...saved];
         for (const tap of batch.taps.splice(0)) {
-          if (score({ ...match, points }).winner) break;
-          const next = [...points, tap];
+          if (state.winner) break;
+          const next = score({ ...match, points: [...points, tap] });
           if (
             match.tournament_id &&
-            score({ ...match, points: next }).winner &&
+            next.winner &&
             !confirm("This point ends the match. Save it?")
           ) break;
           points.push(tap);
+          state = next;
+          switchSides ||= state.changeEnds;
         }
         if (points.length === saved.length) {
           await load();
@@ -79,6 +83,8 @@ function queuePoint(match, side) {
         saved = points;
         if (!batch.taps.length) await load();
       }
+      // The final render can skip the interval when several taps arrive together.
+      if (switchSides && !state.winner) say("Change ends · " + match.name);
     } catch (error) {
       pendingScore = null;
       await load();
@@ -105,6 +111,7 @@ async function savePoints(id, previous, points) {
 async function undoPoint(match) {
   try {
     await savePoints(match.id, match.points, match.points.slice(0, -1));
+    if (notice.textContent === "Change ends · " + match.name) notice.textContent = "";
   } finally {
     await load();
   }
@@ -353,6 +360,17 @@ function card(m, expanded = false) {
     let k = timerKey(m, s),
       t = el("div", "");
     t.className = "interval-box";
+    if (s.changeEnds) {
+      const reminder = el("div", "");
+      reminder.className = "change-ends";
+      reminder.append(
+        el("strong", "⇄ Change ends"),
+        el("span", s.interval.seconds === 60
+          ? "Game 3 · Switch sides at 11 points."
+          : "Switch sides before game " + (s.games.length + 1) + "."),
+      );
+      t.append(reminder);
+    }
     let label = el(
       "span",
       s.interval.seconds === 60
