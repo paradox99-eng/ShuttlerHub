@@ -263,7 +263,7 @@ export function scoreMotion(matches, score) {
   prior = next;
   const positions = new Map();
   document.querySelectorAll("#rankings .profile").forEach((row, index) => {
-    const name = row.querySelector("b").textContent;
+    const name = row.querySelector("summary a").textContent;
     positions.set(name, index);
     if (ranks.has(name) && ranks.get(name) !== index) {
       play(

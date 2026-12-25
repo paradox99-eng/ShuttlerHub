@@ -4,6 +4,8 @@ import { createHash } from "node:crypto";
 await mkdir("dist", { recursive: true });
 for (const file of [
   "icon.svg",
+  "club-court.svg",
+  "club-players.svg",
   "manifest.webmanifest",
   "offline.html",
   "sw.js",
@@ -34,6 +36,8 @@ const app = await publishScripts([
   "app.js",
   "scoring.js",
   "cups.js",
+  "club.js",
+  "result-image.js",
   "wake.js",
   "motion.js",
   "arena.js",

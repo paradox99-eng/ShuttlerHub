@@ -55,5 +55,7 @@ export function pendingFixtures(t, matches) {
       team_a: x.a,
       team_b: x.b,
       published: t.published,
+      match_date: t.match_date || null,
+      venue: t.venue || null,
     }));
 }

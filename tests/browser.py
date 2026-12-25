@@ -29,6 +29,12 @@ def resize(n):p.set_viewport_size({'width':n,'height':900})
 click=p.click
 # Public links work for spectators, including direct visits and live changes.
 resize(320)
+p.wait_for_selector('#featured .score')
+assert p.inner_text('#featuredTitle') == "Who's playing now?"
+assert p.locator('.hero').bounding_box()['height'] < 150
+assert p.locator('#featured .score').bounding_box()['y'] < 440
+assert not p.locator('.scene-switch, .orbit, .lanes, #motion').count()
+assert p.evaluate("Array.from(document.querySelectorAll('.club-album img'), i=>i.naturalWidth>0)") == [True, True]
 p.evaluate("Object.defineProperty(navigator, 'share', {value: data => window.shared = data})")
 click('#featured .share-match')
 link = p.evaluate("window.shared.url")
@@ -88,6 +94,7 @@ fill('#playerSearch','Friday')
 p.wait_for_selector('#noPlayerResults')
 click('#clearSearch')
 assert p.inner_text('#resultCount') == '2 results'
+assert p.text_content('#featuredTitle') == 'Latest result'
 assert p.locator('#history article:visible').count() == 2
 assert p.evaluate("document.activeElement.id") == 'playerSearch'
 nav('home')
@@ -164,7 +171,7 @@ assert 'distinct' in p.inner_text('#notice')
 p.select_option('#b1','2');p.select_option('#firstServer','b1');click('#create button')
 assert p.locator('#live article').count()==2
 assert p.evaluate('state.matches[0].first_server') == 'b1'
-assert p.inner_text('#live article:first-child .score-team:nth-child(2) .is-serving') == 'Serving · Right court'
+assert p.inner_text('#live article:first-child .score-team:nth-child(2) .is-serving').replace('\u00a0',' ') == 'Serving · Right court'
 nav('create');p.select_option('#format','doubles');p.select_option('#a2','0');p.select_option('#b2','3');p.select_option('#firstServer','b2');p.select_option('#firstReceiver','2');click('#create button')
 assert p.locator('#live article').count()==3
 assert 'Ziya' in p.inner_text('#live article:first-child .is-serving')

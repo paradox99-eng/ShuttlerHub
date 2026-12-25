@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 240">
+  <defs>
+    <linearGradient id="floor" x2="0" y2="1"><stop stop-color="#167866"/><stop offset="1" stop-color="#42ab80"/></linearGradient>
+    <pattern id="mesh" width="5" height="5" patternUnits="userSpaceOnUse"><path d="M0 5V0H5" stroke="#093735" fill="none"/></pattern>
+    <g id="window">
+      <path d="M0 0h86v53H0z" fill="#ffecb0"/>
+      <path d="M0 53 40 0h30L30 53" fill="#fffad7"/>
+      <path d="M0 26h86M29 0v53M58 0v53" stroke="#31615c" stroke-width="4"/>
+    </g>
+  </defs>
+  <path fill="#234e50" d="M0 0h640v240H0z"/>
+  <path fill="#123437" d="M0 0h640v13H0zM0 80h640v43H0z"/>
+  <g transform="translate(12 20)">
+    <use href="#window"/><use href="#window" x="106"/><use href="#window" x="212"/>
+    <use href="#window" x="318"/><use href="#window" x="424"/><use href="#window" x="530"/>
+  </g>
+  <path fill="#e8a65e" d="M0 120h640v120H0z"/>
+  <path d="M180 122H460L710 250H-70Z" fill="url(#floor)"/>
+  <g stroke="#fffcd5" stroke-width="3" fill="none">
+    <path d="M189 124H451L676 245H-36ZM170 134h300M133 154h374M69 188h502M320 124v30m0 34v52M208 124 19 240M432 124l189 116"/>
+  </g>
+  <path d="M96 96Q320 106 544 96v49q-224 10-448 0Z" fill="url(#mesh)"/>
+  <path d="M96 96Q320 106 544 96" stroke="#fff9dd" stroke-width="5" fill="none"/>
+  <path d="M96 91v80M544 91v80" stroke="#0e3440" stroke-width="7"/>
+  <path d="M224 19h86L161 240H29Z M436 19h86L399 240H261Z" fill="#ffe297" opacity=".14"/>
+</svg>

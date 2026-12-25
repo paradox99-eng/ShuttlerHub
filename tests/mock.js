@@ -11,6 +11,7 @@ function createClient() {
       {
         id: "1",
         name: "Friday doubles",
+        created_at: new Date().toISOString(), venue: "Club court 1",
         format: "doubles",
         best_of: 3,
         team_a: ["Parthib Dutta", "Abhishek Banerjee"],
@@ -21,6 +22,7 @@ function createClient() {
       {
         id: "2",
         name: "Club singles",
+        created_at: new Date().toISOString(), venue: "Club court 2",
         format: "singles",
         best_of: 1,
         team_a: ["Dev"],
@@ -77,7 +79,7 @@ function createClient() {
           return { data: data.filter((x) => signed || x.published) };
         },
         insert(row) {
-          out = { id: String(data.length + 1), points: [], ...row };
+          out = { id: String(data.length + 1), created_at: new Date().toISOString(), points: [], ...row };
           data.unshift(out);
           return this;
         },

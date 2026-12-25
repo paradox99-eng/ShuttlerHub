@@ -3,7 +3,6 @@
   color: var(--lime);
   background: #ffffff25;
 }
-.hero,
 .spotlight,
 .award,
 .serve-map {
@@ -11,34 +10,6 @@
     radial-gradient(ellipse 47% 122% at 79% 66%, #096370, transparent 76%),
     linear-gradient(117deg, #061828, #0d304b 77%, #0d263e);
 }
-.hero {
-  padding-block: 52px;
-  isolation: isolate;
-}
-.hero::before,
-.spotlight::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background: radial-gradient(#8bfffe55 0.7px, transparent 1px) 0 0/14px 14px;
-  mask-image: linear-gradient(95deg, transparent 30%, black);
-}
-.hero::after {
-  content: "";
-  position: absolute;
-  z-index: -2;
-  right: -12%;
-  bottom: -25%;
-  width: 76%;
-  height: 82%;
-  background:
-    linear-gradient(90deg, #71e9e84d 1px, transparent 1px) 0 0/72px 100%,
-    linear-gradient(#62d9de55 1px, transparent 1px) 0 0/100% 46px;
-  mask-image: radial-gradient(ellipse, black, transparent 72%);
-  transform: perspective(240px) rotateX(64deg) rotateZ(-21deg);
-}
-.hero small,
 .spotlight small {
   display: flex;
   align-items: center;
@@ -46,7 +17,6 @@
   letter-spacing: 2px;
   color: var(--lime);
 }
-.hero small::before,
 .spotlight small::before {
   content: "";
   width: 26px;
@@ -78,7 +48,7 @@
 .hero .stage {
   position: absolute;
   right: 0;
-  width: 49%;
+  width: 32%;
   top: 0;
   bottom: 0;
   z-index: 1;
@@ -90,61 +60,6 @@
 .flight {
   pointer-events: none;
   transition: opacity 0.27s;
-}
-.orbit,
-.lanes {
-  position: absolute;
-  pointer-events: none;
-  z-index: -1;
-}
-.orbit {
-  left: 75%;
-  top: 44%;
-  height: 95%;
-  aspect-ratio: 1;
-  border: 1px dashed #83fff84d;
-  border-radius: 50%;
-  animation: revolve 52s linear infinite;
-  transform: translate(-50%, -50%);
-}
-.orbit:before,
-.orbit:after {
-  position: absolute;
-  content: "";
-  border: 1px solid #acfffb38;
-  inset: 8%;
-  border-radius: inherit;
-}
-.orbit:after {
-  inset: -14%;
-  border-color: #8feef52e;
-}
-.lanes {
-  inset: 0 0 0 47%;
-  overflow: hidden;
-  transform: skewY(-22deg);
-}
-.lanes i {
-  position: absolute;
-  top: 44%;
-  right: -7%;
-  width: 80%;
-  height: 2px;
-  background: linear-gradient(90deg, transparent, #abff5a, transparent);
-  box-shadow: 0 0 14px #aeff6980;
-  animation: shoot 4.4s ease-in-out infinite;
-}
-.lanes i:nth-child(2) {
-  top: 58%;
-  right: 10%;
-  height: 1px;
-  animation-delay: -1.1s;
-}
-.lanes i:nth-child(3) {
-  top: 31%;
-  height: 1px;
-  animation-delay: -2.4s;
-  background: linear-gradient(90deg, transparent, #99faff, transparent);
 }
 .spotlight {
   display: flex;
@@ -394,15 +309,9 @@ dialog {
 .metrics button:nth-child(3) {
   animation-delay: 0.12s;
 }
-.metrics svg,
-.metrics b,
 .board-expand {
   transition: transform 0.24s;
 }
-.metrics button:hover svg {
-  transform: rotate(-8deg) scale(1.06);
-}
-.metrics button:hover b,
 .board-expand:hover {
   transform: translateX(3px);
 }
@@ -574,59 +483,20 @@ select:focus {
     transform: translateY(-3px) scale(1.09);
   }
 }
-@keyframes revolve {
-  to {
-    transform: translate(-50%, -50%) rotate(360deg);
-  }
-}
-@keyframes shoot {
-  0%,
-  100% {
-    transform: translateX(80%);
-    opacity: 0;
-  }
-  44%,
-  55% {
-    transform: translateX(0);
-    opacity: 1;
-  }
-  92% {
-    transform: translateX(-85%);
-    opacity: 0;
-  }
-}
 @media (min-width: 1151px) and (max-width: 1240px) {
   .navigation button {
     padding-inline: 8px;
   }
 }
 @media (max-width: 900px) {
-  .hero {
-    padding-block: 38px;
-  }
   .spotlight .stage {
     height: 180px;
   }
 }
 @media (max-width: 650px) {
-  .hero {
-    padding: 24px 17px;
-  }
-  .hero small,
   .spotlight small {
     letter-spacing: 1.2px;
     font-size: 9px;
-  }
-  .hero .stage {
-    width: 51%;
-    top: 7%;
-    bottom: 7%;
-    right: 0%;
-  }
-  .orbit {
-    height: auto;
-    width: 56%;
-    top: 39%;
   }
   .spotlight .stage {
     flex-basis: 37%;
@@ -663,9 +533,6 @@ select:focus {
   #theme {
     width: 32px;
     min-height: 32px;
-  }
-  .hero small:before {
-    display: none;
   }
 }
 @media (prefers-reduced-motion: reduce) {

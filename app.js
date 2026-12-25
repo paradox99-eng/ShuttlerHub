@@ -1,3 +1,5 @@
+import { clubDay, dateLabel, matchInfo, recentResults, rematchRow, weekBounds, weekMatches } from "./club.js";
+import { showResult } from "./result-image.js";
 import { bracketPlan, pendingFixtures } from "./cups.js";
 import { screenWakeLock } from "./wake.js";
 import { syncScene, scoreMotion, announce } from "./motion.js";
@@ -271,6 +273,17 @@ function openingControl(m, state, receiving = false) {
   return label;
 }
 
+async function rematch(m) {
+  if (!admin || !score(m).winner) return;
+  const teams = m.team_a.join(" / ") + " vs " + m.team_b.join(" / ");
+  const visibility = m.published ? "public" : "private";
+  if (!confirm("Start a new " + visibility + " standalone match for " + teams + "?")) return;
+  const created = check(await db.from("matches").insert(rematchRow(m)).select().single());
+  // Keep the current page behind the new board. A route change would close it.
+  await load();
+  openBoard(created);
+}
+
 function card(m, expanded = false) {
   let s = score(m),
     c = el("article", "");
@@ -287,11 +300,13 @@ function card(m, expanded = false) {
         (m.published ? " · Public" : " · Private"),
     ),
   );
-  let expand = el("button", expanded ? "Close ×" : "Full screen →");
+  let expand = el("button", expanded ? "Close ×" : "Full screen");
   expand.className = "board-expand";
   expand.onclick = () => (expanded ? overlay.close() : openBoard(m));
   head.append(expand);
-  c.append(head, el("h3", m.name));
+  const info = el("p", matchInfo(m));
+  info.className = "match-info";
+  c.append(head, el("h3", m.name), info);
   let status = el(
     "p",
     s.winner
@@ -325,7 +340,7 @@ function card(m, expanded = false) {
       let service = el(
         "small",
         serving
-          ? "Serving · " + (n % 2 ? "Left" : "Right") + " court"
+          ? "Serving · " + (n % 2 ? "Left" : "Right") + "\u00a0court"
           : "Receiving",
       );
       if (m.format === "doubles") {
@@ -467,6 +482,7 @@ function card(m, expanded = false) {
   c.append(stats);
   const n = el("nav", "");
   if (admin) {
+    if (s.winner) n.append(btn("Rematch", () => rematch(m)));
     if (m.points.length && !(m.tournament_id && s.winner))
       n.append(btn("Undo", () => undoPoint(m)));
     if (!m.tournament_id) {
@@ -487,6 +503,7 @@ function card(m, expanded = false) {
     }
   }
   if (m.published) {
+    if (s.winner) n.append(btn("Result image", () => showResult(m)));
     const share = el("button", navigator.share ? "Share match" : "Copy link");
     share.className = "share-match";
     share.onclick = () => shareMatch(m);
@@ -589,6 +606,41 @@ function renderSharedMatch() {
   );
 }
 
+function renderPlayer() {
+  const box = $("playerResults");
+  box.replaceChildren();
+  if (!location.hash.startsWith("#player/")) return;
+  if (!publicMatches) {
+    box.textContent = "Loading…";
+    return;
+  }
+  let name;
+  try { name = decodeURIComponent(location.hash.slice(8)); } catch { name = ""; }
+  const recent = recentResults(publicMatches, name);
+  if (!recent.length) {
+    box.append(empty("No public results", "Check the player name in Rankings.", "rankings"));
+    return;
+  }
+  box.append(el("h2", name), el("p", "Last five completed public matches"));
+  for (const match of recent) {
+    const state = score(match);
+    const side = match.team_a.includes(name) ? 1 : 2;
+    const won = state.winner === side;
+    const row = el("a", "");
+    row.href = "#" + matchRoute(match);
+    row.className = "recent-result" + (won ? " won" : "");
+    const description = el("div", "");
+    description.append(
+      el("b", match.name),
+      el("p", match.team_a.join(" / ") + " vs " + match.team_b.join(" / ")),
+      el("small", matchInfo(match)),
+    );
+    row.append(el("span", won ? "Won" : "Lost"), description,
+      el("b", state.games.map(game => game.join("–")).join(" · ")));
+    box.append(row);
+  }
+}
+
 const playerSearch = $("playerSearch");
 function normalizeName(name) {
   return name.trim().replace(/\s+/g, " ").toLowerCase().normalize("NFC");
@@ -638,7 +690,7 @@ async function load() {
   $("sync").textContent =
     "Updated " +
     new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-  const next = JSON.stringify([matches, cups, roster, admin]);
+  const next = JSON.stringify([matches, cups, roster, admin, clubDay()]);
   if (snapshot === next) return;
   const opened = new Set(
     [...document.querySelectorAll("details[open]")].map(detailKey),
@@ -678,22 +730,16 @@ async function load() {
   filterHistory();
   publicMatches = matches.filter((m) => m.published);
   renderSharedMatch();
+  renderPlayer();
   if (focusMatch && overlay.open) {
     const match = matches.find((m) => m.id === focusMatch);
     if (match) board.replaceChildren(card(match, true));
     else overlay.close();
   }
-  $("watch").textContent = live.length
-    ? "Watch live →"
-    : finished.length
-      ? "View results →"
-      : "View matches →";
-  $("watch").onclick = () =>
-    navigate(!live.length && finished.length ? "history" : "matches");
-  $("featuredTitle").textContent =
-    live.length || !finished.length ? "On court" : "Latest result";
-  $("more").onclick = () =>
-    navigate(live.length || !finished.length ? "matches" : "history");
+  const showResults = !live.length && finished.length > 0;
+  $("featuredTitle").textContent = showResults ? "Latest result" : "Who's playing now?";
+  $("more").textContent = showResults ? "All results" : "All live matches";
+  $("more").onclick = () => navigate(showResults ? "history" : "matches");
   $("featured").className = "";
   $("featured").replaceChildren(
     live.length || finished.length
@@ -845,7 +891,7 @@ async function sendCode() {
   } finally {
     busy = false;
     $("sendButton").disabled = false;
-    $("sendButton").textContent = "Send verification code →";
+    $("sendButton").textContent = "Send verification code";
   }
 }
 $("send").onsubmit = (e) => {
@@ -889,7 +935,7 @@ $("verify").onsubmit = async (e) => {
   } finally {
     busy = false;
     $("verifyButton").disabled = false;
-    $("verifyButton").textContent = "Verify & sign in →";
+    $("verifyButton").textContent = "Verify & sign in";
   }
 };
 function playerRow(player) {
@@ -961,6 +1007,7 @@ $("format").onchange = () => {
   for (let id of ["a2label", "b2label"])
     $(id).hidden = $("format").value === "singles";
 };
+for (const field of ["matchDate", "cupDate"]) $(field).defaultValue = clubDay();
 $("create").onsubmit = (e) => {
   e.preventDefault();
   run(async () => {
@@ -975,6 +1022,8 @@ $("create").onsubmit = (e) => {
     check(
       await db.from("matches").insert({
         name: $("matchName").value.trim(),
+        match_date: $("matchDate").value,
+        venue: $("matchVenue").value.trim() || null,
         format: $("format").value,
         best_of: Number($("best").value),
         first_server: $("firstServer").value,
@@ -994,6 +1043,7 @@ const pages = [
   "home",
   "players",
   "create",
+  "player",
   "match",
   "matches",
   "history",
@@ -1002,9 +1052,11 @@ const pages = [
 ];
 function showView(view) {
   scoringId = null;
+  if (view.startsWith("player/")) view = "player";
   if (view.startsWith("match/")) view = "match";
   else if (view === "match") view = "home";
   renderSharedMatch();
+  renderPlayer();
   if (!pages.includes(view) || (!admin && ["players", "create"].includes(view)))
     view = "home";
   document
@@ -1012,7 +1064,7 @@ function showView(view) {
     .forEach((e) => (e.hidden = e.dataset.page !== view));
   $("admin").hidden = !admin || !["players", "create"].includes(view);
   document.querySelectorAll(".navigation [data-view]").forEach((e) => {
-    if (e.dataset.view === view) e.setAttribute("aria-current", "page");
+    if (e.dataset.view === (view === "player" ? "rankings" : view)) e.setAttribute("aria-current", "page");
     else e.removeAttribute("aria-current");
   });
   syncWakeLock();
@@ -1029,7 +1081,9 @@ document
   .forEach((e) => (e.onclick = () => navigate(e.dataset.view)));
 window.addEventListener("hashchange", () => {
   overlay.close();
+  $("resultDialog").close();
   showView(location.hash.slice(1));
+  if (/^#(player|match)\//.test(location.hash)) window.scrollTo(0, 0);
   if (!admin && location.hash === "#tournaments") refresh();
 });
 let theme = "light";
@@ -1212,6 +1266,8 @@ $("cupForm").onsubmit = (e) => {
         .from("tournaments")
         .insert({
           name: $("cupName").value.trim(),
+          match_date: $("cupDate").value,
+          venue: $("cupVenue").value.trim() || null,
           format,
           entrants,
           best_of: Number($("cupBest").value),
@@ -1229,7 +1285,25 @@ $("cupForm").onsubmit = (e) => {
     say("Tournament created");
   });
 };
+let weekly = false;
+function changePeriod(value) {
+  weekly = value;
+  renderProfiles(publicMatches || []);
+}
+$("allTime").onclick = () => changePeriod(false);
+$("thisWeek").onclick = () => changePeriod(true);
+
 function renderProfiles(matches) {
+  const [start, end] = weekBounds();
+  $("allTime").setAttribute("aria-pressed", String(!weekly));
+  $("thisWeek").setAttribute("aria-pressed", String(weekly));
+  $("weekLabel").hidden = !weekly;
+  $("weekLabel").textContent = dateLabel(start) + " – " + dateLabel(end) + " · India time";
+  renderTable(matches, $("leaders"), true);
+  renderTable(weekly ? weekMatches(matches) : matches, $("rankings"), false);
+}
+
+function renderTable(matches, box, home) {
   let data = new Map();
   for (let m of matches.filter((x) => x.published)) {
     let s = score(m);
@@ -1251,36 +1325,33 @@ function renderProfiles(matches) {
         data.set(name, p);
       }
   }
-  let box = $("rankings");
-  setStat("statRank", data.size);
-  $("leaders").className = "";
-  box.replaceChildren();
-  $("leaders").replaceChildren();
-  if (!data.size) {
-    for (const node of [box, $("leaders")])
-      node.append(
-        empty(
-          "Rankings pending",
-          "Complete a public match to see the standings.",
-          "rankings",
-        ),
-      );
-    return;
+  if (home) {
+    setStat("statRank", data.size);
+    box.className = "";
   }
   box.replaceChildren();
+  if (!data.size) {
+    box.append(empty(!home && weekly ? "No results this week" : "Rankings pending",
+      "Complete a public match to see the standings.", "rankings"));
+    return;
+  }
   let list = [...data].sort(
     (a, b) =>
       b[1].wins - a[1].wins ||
       b[1].wins / b[1].played - a[1].wins / a[1].played ||
       a[0].localeCompare(b[0]),
   );
+  if (home) list = list.slice(0, 5);
   list.forEach(([name, p], i) => {
     let d = el("details", "");
     d.className = "profile";
     const summary = el("summary", "");
+    const link = el("a", name);
+    link.href = "#player/" + encodeURIComponent(name);
+    link.title = "Last five results for " + name;
     summary.append(
       el("span", i + 1),
-      el("b", name),
+      link,
       el(
         "small",
         p.wins + " W · " + Math.round((p.wins / p.played) * 100) + "%",
@@ -1299,7 +1370,6 @@ function renderProfiles(matches) {
     for (let [o, v] of p.opponents)
       d.append(el("p", o + " · " + v[1] + " wins / " + v[0] + " meetings"));
     box.append(d);
-    if (i < 5) $("leaders").append(d.cloneNode(true));
   });
 }
 

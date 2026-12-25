@@ -3,12 +3,12 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>ShuttlerHub</title>
+    <title>ShuttlerHub — Live badminton scores</title>
     <meta name="description" content="Follow live badminton scores on ShuttlerHub. Check singles and doubles results, explore tournament brackets, and compare player rankings and match stats." />
     <link rel="canonical" href="https://shuttlerhub.vercel.app/" />
     <meta property="og:site_name" content="ShuttlerHub" />
     <meta property="og:type" content="website" />
-    <meta property="og:title" content="ShuttlerHub — Play. Compete. Conquer." />
+    <meta property="og:title" content="ShuttlerHub — Live badminton scores" />
     <meta
       property="og:description"
       content="Live badminton scores, tournaments and player rankings."
@@ -25,7 +25,7 @@
     <meta name="twitter:card" content="summary_large_image" />
     <meta
       name="twitter:title"
-      content="ShuttlerHub — Play. Compete. Conquer."
+      content="ShuttlerHub — Live badminton scores"
     />
     <meta
       name="twitter:description"
@@ -111,58 +111,56 @@
       <section id="overview" data-page="home">
         <section class="hero">
           <div class="stage" data-scene="shuttle" aria-hidden="true"></div>
-          <div class="lanes" aria-hidden="true"><i></i><i></i><i></i></div>
-          <div class="orbit" aria-hidden="true"></div>
-          <img class="flight" fetchpriority="high" loading="eager" src="flight.svg" alt="" />
-          <small>BADMINTON / SHUTTLERHUB</small>
-          <h1>Live badminton scores<span>.</span></h1>
-          <p>Live scores, results and player rankings.</p>
-          <div class="actions">
-            <button id="watch" data-view="matches">View matches →</button>
-            <button data-view="create" data-admin hidden>＋ New match</button>
-          </div>
+          <img class="flight" src="flight.svg" alt="" />
+          <p>Live badminton scores</p>
+          <h1 id="featuredTitle">Who's playing now?</h1>
         </section>
-        <div class="metrics">
-          <button data-view="matches">
-            <svg aria-hidden="true" viewBox="0 0 24 24">
-              <path
-                d="M9 9a4 4 0 0 0 0 6M15 9a4 4 0 0 1 0 6M6 5a9 9 0 0 0 0 14M18 5a9 9 0 0 1 0 14M12 12h.1"
-              /></svg
-            ><span>Live matches<strong id="statLive" class="loading">Loading…</strong></span
-            ><b>→</b>
-          </button>
-          <button data-view="history">
-            <svg aria-hidden="true" viewBox="0 0 24 24">
-              <path d="M3 11a9 9 0 1 1 2 7M3 5v6h6M12 7v6l3 2" /></svg
-            ><span>Completed<strong id="statHistory" class="loading">Loading…</strong></span
-            ><b>→</b>
-          </button>
-          <button data-view="rankings">
-            <svg aria-hidden="true" viewBox="0 0 24 24">
-              <path d="M3 21V10h6v11zM9 21V3h6v18zM15 21V7h6v14z" /></svg
-            ><span>Ranked players<strong id="statRank" class="loading">Loading…</strong></span
-            ><b>→</b>
-          </button>
-        </div>
         <div class="columns">
-          <section>
-            <div class="section-heading">
-              <h2 id="featuredTitle">On court</h2>
-              <button id="more" class="quiet" data-view="matches">
-                View all →
-              </button>
-            </div>
+          <section aria-labelledby="featuredTitle">
             <div id="featured" class="skeleton"></div>
+            <div class="match-links">
+              <button id="more" class="quiet" data-view="matches">All live matches</button>
+              <button data-view="create" data-admin hidden>New match</button>
+            </div>
           </section>
-          <section>
+          <aside class="club-board">
             <div class="section-heading">
               <h2>Top players</h2>
-              <button class="quiet" data-view="rankings">Rankings →</button>
+              <button class="quiet" data-view="rankings">Rankings</button>
             </div>
             <div id="leaders" class="skeleton"></div>
-          </section>
+            <div class="metrics">
+              <button data-view="matches"><strong id="statLive" class="loading">Loading…</strong>Live</button>
+              <button data-view="history"><strong id="statHistory" class="loading">Loading…</strong>Completed</button>
+              <button data-view="rankings"><strong id="statRank" class="loading">Loading…</strong>Ranked players</button>
+            </div>
+          </aside>
         </div>
+        <section class="club-album" aria-labelledby="albumTitle">
+          <h2 id="albumTitle">Around the club</h2>
+          <div>
+            <figure>
+              <img src="club-court.svg" alt="" width="640" height="240" />
+              <figcaption>Our court</figcaption>
+            </figure>
+            <figure>
+              <img src="club-players.svg" alt="" width="640" height="240" />
+              <figcaption>Our players</figcaption>
+            </figure>
+          </div>
+        </section>
       </section>
+      <dialog id="resultDialog" aria-labelledby="resultTitle">
+        <div class="section-heading"><h2 id="resultTitle">Match result</h2>
+          <button class="quiet" id="closeResult">Close ×</button>
+        </div>
+        <img id="resultPreview" width="1080" height="1350" alt="Shareable match result" />
+        <div class="result-tools">
+          <button id="sendResult">Share image</button>
+          <a id="saveResult" download="ShuttlerHub-result.png">Download PNG</a>
+        </div>
+        <p id="imageHint" role="status"></p>
+      </dialog>
       <dialog id="renameDialog" aria-labelledby="renameTitle">
         <form id="renameForm">
           <h2 id="renameTitle">Rename player</h2>
@@ -198,7 +196,7 @@
             required
           />
           <button id="sendButton" type="submit">
-            Send verification code <span aria-hidden="true">→</span>
+            Send verification code
           </button>
         </form>
         <form id="verify" hidden>
@@ -214,7 +212,7 @@
             required
           />
           <button id="verifyButton" type="submit">
-            Verify &amp; sign in <span aria-hidden="true">→</span>
+            Verify &amp; sign in
           </button>
           <div class="auth-links">
             <button type="button" id="changeEmail" class="quiet">
@@ -292,6 +290,8 @@
                   <option value="3">Best of three</option>
                 </select>
               </label>
+              <label>Match date<input id="matchDate" type="date" required /></label>
+              <label>Venue<input id="matchVenue" maxlength="120" placeholder="Court or club name" /></label>
               <div class="team-block">
                 <span class="team-label">TEAM A</span>
                 <label>Player 1<select id="a1" required></select> </label>
@@ -319,7 +319,7 @@
                   ></span
                 >
               </label>
-              <button class="wide">Create match <span>→</span></button>
+              <button class="wide">Create match</button>
             </form>
           </section>
         </div>
@@ -327,7 +327,7 @@
       <section hidden data-page="match">
         <div class="section-heading">
           <h2>Scoreboard</h2>
-          <button class="quiet" data-view="matches">All live matches →</button>
+          <button class="quiet" data-view="matches">All live matches</button>
         </div>
         <div id="sharedMatch" class="grid"></div>
       </section>
@@ -361,10 +361,19 @@
         </div>
         <div id="history" class="grid"></div>
       </section>
+      <section hidden data-page="player">
+        <button class="quiet" data-view="rankings">All rankings</button>
+        <div id="playerResults"></div>
+      </section>
       <section hidden data-page="rankings">
         <div class="spotlight"><div><small>SHUTTLERHUB / LEADERBOARD</small><h2>Player rankings</h2><p>Standings based on public match wins.</p></div>
  <div class="stage" data-scene="podium" aria-hidden="true"><svg aria-hidden="true" viewBox="0 0 24 24">
               <path d="M3 21V10h6v11zM9 21V3h6v18zM15 21V7h6v14z" /></svg></div></div>
+        <div class="period" role="group" aria-label="Leaderboard period">
+          <button id="allTime" aria-pressed="true">All time</button>
+          <button id="thisWeek" aria-pressed="false">This week</button>
+        </div>
+        <p id="weekLabel" hidden></p>
         <div id="rankings"></div>
       </section>
       <section hidden data-page="tournaments">
@@ -396,6 +405,8 @@
                 <option value="3">Best of three</option>
               </select>
             </label>
+            <label>Cup date<input id="cupDate" type="date" required /></label>
+            <label>Venue<input id="cupVenue" maxlength="120" placeholder="Court or club name" /></label>
             <p id="singlesHint">Select 4, 8 or 16 distinct singles players in seed order.</p>
             <div id="doublesDraw" hidden>
               <label>Draw size
