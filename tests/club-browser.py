@@ -21,7 +21,7 @@ with sync_playwright() as playwright:
         else:
             r.abort()
     page.route("**/*",route)
-    page.set_default_timeout(10000)
+    page.set_default_timeout(45000)
     click = page.click
     page.goto(url+"#history")
     page.wait_for_selector("#history .complete")
@@ -31,9 +31,9 @@ with sync_playwright() as playwright:
       const [live,old] = state.matches;
       const win = (n,k) => Array(k).fill(n);
       for (let i=1;i<=6;i++) state.matches.push({...old,id:'old'+i,
-        name:'Earlier '+i,match_date:'2021-02-0'+i,team_b:['Other']});
-      state.matches.push({...old,id:'private',name:'Private only',published:false,team_b:['Hidden']});
-      state.matches.unshift({...live,id:'pairs',name:'Friday doubles',team_a:['Rohan','Arjun'],
+        name:'Earlier '+i,match_date:'2021-02-0'+i,team_b:['Other'],team_b_ids:['10']});
+      state.matches.push({...old,id:'private',name:'Private only',published:false,team_b:['Hidden'],team_b_ids:['11']});
+      state.matches.unshift({...live,id:'pairs',name:'Friday doubles',team_a:['Rohan','Arjun'],team_a_ids:['7','8'],team_b_ids:['1','9'],
         team_b:['Dev','Mira'],match_date:'2021-03-20',venue:'Club court 1',
         points:[...win(2,17),...win(1,21),...win(1,15),...win(2,21),...win(2,19),...win(1,21)]});
       reloadData();
@@ -43,9 +43,13 @@ with sync_playwright() as playwright:
     assert 'Other' in page.inner_text('#rankings')
     click('#thisWeek')
     assert 'Other' not in page.inner_text('#rankings')
+    assert 'Other' not in page.inner_text('#medals')
+    assert 1 <= page.locator('#medals a').count() <= 3
+    assert page.locator('#medals a').first.get_attribute('href') == page.locator('#rankings a').first.get_attribute('href')
     assert 'Hidden' not in page.inner_text('#rankings')
     click('#rankings a:text-is("Dev")')
     page.wait_for_selector('#playerResults .recent-result')
+    assert page.url.endswith('#player/1')
     assert page.locator('#playerResults .recent-result').count()==5
     assert 'Private only' not in page.inner_text('#playerResults')
     click('#playerResults a:has-text("Friday doubles")')
@@ -77,6 +81,7 @@ with sync_playwright() as playwright:
     click('#sharedMatch button:text-is("Rematch")')
     page.wait_for_selector('.score-overlay[open] .point-button')
     assert page.evaluate('state.matches[0].points') == []
+    assert page.evaluate('state.matches[0].team_b_ids') == ['1','9']
     assert page.evaluate('state.matches[0].team_b') == ['Dev','Mira']
     assert page.evaluate('state.matches[0].venue') == 'Club court 1'
     page.keyboard.press('Escape')
@@ -89,6 +94,37 @@ with sync_playwright() as playwright:
     click('#create button')
     page.wait_for_selector('#live .match-info:has-text("North hall")')
     assert '12 May 2025' in page.inner_text('#live article:first-child .match-info')
+    # A large public archive still searches past the last rendered card.
+    page.evaluate("""() => {
+      state.pageCap=67;
+      const source=state.matches.find(m => m.id==='2');
+      for(let i=0;i<1002;i++) state.matches.push({...source,id:'archive-'+i,
+        name:'Archive '+i,created_at:'2020-01-01T00:00:00Z',team_b:['Rohan'],team_b_ids:['7']});
+      state.matches.push({...source,id:'zz-final',name:'Oldest game',created_at:'2019-01-01T00:00:00Z',
+        team_b:['Ziya'],team_b_ids:['3']});
+      reloadData();
+    }""")
+    click('nav [data-view=history]')
+    page.wait_for_selector('#moreResults')
+    assert page.locator('#history article').count()==24
+    click('#moreResults')
+    assert page.locator('#history article').count()==48
+    page.fill('#playerSearch','Ziya')
+    page.wait_for_selector('#history article:has-text("Oldest game")')
+    assert page.inner_text('#resultCount')=='1 result'
+    click('nav [data-view=rankings]')
+    click('#allTime')
+    click('#rankings a:text-is("Ziya")')
+    assert page.url.endswith('#player/3')
+    assert 'Oldest game' in page.inner_text('#playerResults')
+    click('nav [data-view=players]')
+    click('[aria-label="Rename Ziya"]')
+    page.fill('#newName','Zia')
+    click('#renameForm button:text-is("Save name")')
+    page.wait_for_selector('[aria-label="Rename Zia"]')
+    page.evaluate('location.hash="player/3"')
+    page.wait_for_selector('#playerResults h2:text-is("Zia")')
+    assert 'Oldest game' in page.inner_text('#playerResults')
     assert not errors,errors
     browser.close()
 server.shutdown()

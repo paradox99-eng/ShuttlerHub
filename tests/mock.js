@@ -2,7 +2,20 @@ window.supabase = { createClient };
 function createClient() {
   let signed = false;
   const state = {
-    players: ["Aarav", "Dev", "Karan", "Ziya"].map((name, id) => ({
+    players: [
+      "Aarav",
+      "Dev",
+      "Karan",
+      "Ziya",
+      "Parthib Dutta",
+      "Abhishek Banerjee",
+      "Rahul",
+      "Rohan",
+      "Arjun",
+      "Mira",
+      "Other",
+      "Hidden",
+    ].map((name, id) => ({
       name,
       id: String(id),
     })),
@@ -11,9 +24,12 @@ function createClient() {
       {
         id: "1",
         name: "Friday doubles",
-        created_at: new Date().toISOString(), venue: "Club court 1",
+        created_at: new Date().toISOString(),
+        venue: "Club court 1",
         format: "doubles",
         best_of: 3,
+        team_a_ids: ["4", "5"],
+        team_b_ids: ["6", "1"],
         team_a: ["Parthib Dutta", "Abhishek Banerjee"],
         team_b: ["Rahul", "Dev"],
         points: Array(11).fill(1),
@@ -22,9 +38,12 @@ function createClient() {
       {
         id: "2",
         name: "Club singles",
-        created_at: new Date().toISOString(), venue: "Club court 2",
+        created_at: new Date(Date.now() - 1000).toISOString(),
+        venue: "Club court 2",
         format: "singles",
         best_of: 1,
+        team_a_ids: ["1"],
+        team_b_ids: ["7"],
         team_a: ["Dev"],
         team_b: ["Rohan"],
         points: Array(21).fill(2),
@@ -33,6 +52,35 @@ function createClient() {
     ],
   };
   window.state = state;
+  // Deliberately smaller than one app page. Exercise keyset pagination in every suite.
+  state.pageCap = 2;
+  let nextId = 20;
+  const labels = (ids) =>
+    ids.map((id) => {
+      const player = state.players.find((p) => p.id === id);
+      if (!player) throw Error("Unknown player ID: " + id);
+      return player.name;
+    });
+  function hydrate(row) {
+    if (row.entrant_ids) row.entrants = labels(row.entrant_ids);
+    if (row.team_a_ids) {
+      row.team_a = labels(row.team_a_ids);
+      row.team_b = labels(row.team_b_ids);
+    }
+    return row;
+  }
+  function visible(table, row) {
+    if (signed) return true;
+    return (
+      table !== "players" &&
+      row.published &&
+      !row.archived_at &&
+      (!row.tournament_id ||
+        state.tournaments.some(
+          (t) => t.published && t.id === row.tournament_id,
+        ))
+    );
+  }
   return {
     auth: {
       async getUser() {
@@ -56,7 +104,7 @@ function createClient() {
       },
     },
     rpc() {
-      return { data: true };
+      return { data: signed };
     },
     channel() {
       return {
@@ -68,23 +116,47 @@ function createClient() {
       };
     },
     from(table) {
-      let data = state[table],
-        out,
-        changes, deleting = false, filter = {};
+      const data = state[table];
+      const filter = {};
+      let out, changes, cursor, limit;
       return {
         select() {
           return this;
         },
-        order() {
-          return { data: data.filter((x) => signed || x.published) };
+        order(column) {
+          if (column !== "id") throw Error("Expected ID cursor");
+          return this;
+        },
+        gt(column, value) {
+          if (column !== "id") throw Error("Expected ID cursor");
+          cursor = value;
+          return this;
+        },
+        range(start, end) {
+          if (start !== 0) throw Error("Expected keyset pagination");
+          limit = end + 1;
+          return this;
         },
         insert(row) {
-          out = { id: String(data.length + 1), created_at: new Date().toISOString(), points: [], ...row };
+          if (!signed) throw Error("Admin required");
+          if (
+            table === "matches" &&
+            (!row.team_a_ids || !row.team_b_ids || row.team_a || row.team_b)
+          )
+            throw Error("Expected team IDs only");
+          if (table === "tournaments" && (!row.entrant_ids || row.entrants))
+            throw Error("Expected entrant IDs only");
+          out = hydrate({
+            id: String(++nextId),
+            created_at: new Date().toISOString(),
+            points: [],
+            ...row,
+          });
           data.unshift(out);
           return this;
         },
         single() {
-          return { data: out };
+          return { data: structuredClone(out) };
         },
         upsert(rows) {
           rows.forEach((x) => this.insert(x));
@@ -94,43 +166,53 @@ function createClient() {
           changes = values;
           return this;
         },
-        delete() {
-          deleting = true;
-          return this;
-        },
         is(k, v) {
           return this.eq(k, v);
         },
         eq(k, v) {
           filter[k] = v;
-          if (k === "id") {
-            out = data.find((x) => x.id === v);
-
-          }
+          if (k === "id") out = data.find((x) => x.id === v);
           return this;
         },
         then(resolve) {
-          if (changes || deleting) {
-            if (!out || !signed || (deleting && out.tournament_id != null) ||
-                (filter.name && filter.name !== out.name) ||
-                (filter.points && filter.points !== "{" + out.points.join(",") + "}"))
+          if (limit) {
+            const rows = data
+              .filter(
+                (x) =>
+                  visible(table, x) &&
+                  (cursor === undefined || x.id > cursor) &&
+                  (!("archived_at" in filter) || !x.archived_at),
+              )
+              .sort((a, b) => (a.id < b.id ? -1 : 1));
+            const page = rows.slice(0, Math.min(state.pageCap, limit));
+            return resolve({ data: structuredClone(page), count: rows.length });
+          }
+          if (changes) {
+            if (
+              !out ||
+              !signed ||
+              (changes.archived_at && (out.tournament_id || out.archived_at)) ||
+              Object.entries(filter).some(([k,v]) => k !== "points" && (out[k] ?? null) !== v) ||
+              (filter.points &&
+                filter.points !== "{" + out.points.join(",") + "}")
+            )
               return resolve({ data: [] });
-            if (deleting) data.splice(data.indexOf(out), 1);
-            else {
-              if (table === "players") {
-                if (data.some(p => p !== out && p.name.toLowerCase() === changes.name.toLowerCase()))
-                  return resolve({ error: { code: "23505" } });
-                const rename = n => n === out.name ? changes.name : n;
-                for (const m of state.matches) {
-                  m.team_a = m.team_a.map(rename);
-                  m.team_b = m.team_b.map(rename);
-                }
-                for (const t of state.tournaments) t.entrants = t.entrants.map(rename);
-              }
-              Object.assign(out, changes);
+            if (
+              table === "players" && changes.name &&
+              data.some(
+                (p) =>
+                  p !== out &&
+                  p.name.toLowerCase() === changes.name.toLowerCase(),
+              )
+            )
+              return resolve({ error: { code: "23505" } });
+            Object.assign(out, changes);
+            if (table === "players") {
+              state.matches.forEach(hydrate);
+              state.tournaments.forEach(hydrate);
             }
           }
-          resolve({ data: [out] });
+          resolve({ data: [structuredClone(out)] });
         },
       };
     },

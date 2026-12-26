@@ -1,6 +1,11 @@
+import { displayStrip } from "./home.js";
+import { createHistory } from "./history.js";
+import { check, loadClub } from "./data.js";
+import { standings, findPlayer } from "./standings.js";
 import { clubDay, dateLabel, matchInfo, recentResults, rematchRow, weekBounds, weekMatches } from "./club.js";
 import { showResult } from "./result-image.js";
-import { bracketPlan, pendingFixtures } from "./cups.js";
+import { renderPodium, drawCup } from "./honours.js";
+import { pendingFixtures } from "./cups.js";
 import { screenWakeLock } from "./wake.js";
 import { syncScene, scoreMotion, announce } from "./motion.js";
 const { createClient } = window.supabase;
@@ -12,10 +17,6 @@ const $ = (id) => document.getElementById(id);
 let admin = false,
   busy = false,
   roster = [];
-function check(r) {
-  if (r.error) throw r.error;
-  return r.data;
-}
 const notice = $("notice");
 let noticeTimer;
 function say(s) {
@@ -103,7 +104,7 @@ async function savePoints(id, previous, points) {
     await db
       .from("matches")
       .update({ points })
-      .eq("id", id)
+      .eq("id", id).is("archived_at", null)
       .eq("points", "{" + previous.join(",") + "}")
       .select("id"),
   );
@@ -211,16 +212,17 @@ async function shareMatch(m) {
 async function deleteMatch(m) {
   if (!admin || m.tournament_id) return;
   const teams = m.team_a.join(" / ") + " vs " + m.team_b.join(" / ");
-  if (!confirm('Delete “' + m.name + '” (' + teams + ')? This permanently removes its score and shared link.')) return;
+  if (!confirm('Delete “' + m.name + '” (' + teams + ')? This hides the result and shared link. The score stays archived.')) return;
   const rows = check(
-    await db.from("matches").delete()
+    await db.from("matches").update({ archived_at: new Date().toISOString(), published: false })
+      .is("archived_at", null)
       .eq("id", m.id)
       .is("tournament_id", null)
       .eq("points", "{" + m.points.join(",") + "}")
       .select("id"),
   );
   await load();
-  say(rows.length ? "Match deleted." : "Match changed or unavailable. Check the latest score.");
+  say(rows.length ? "Match archived." : "Match changed or unavailable. Check the latest score.");
 }
 
 function serverOptions(select, teamA, teamB, selected) {
@@ -263,7 +265,7 @@ function openingControl(m, state, receiving = false) {
     run(async () => {
       const rows = check(
         await db.from("matches").update({ [field]: choice })
-          .eq("id", m.id).eq("points", "{" + m.points.join(",") + "}").select("id"),
+          .eq("id", m.id).is("archived_at", null).eq("points", "{" + m.points.join(",") + "}").select("id"),
       );
       await load();
       if (!rows.length) say("Match changed. Check the latest score.");
@@ -275,6 +277,8 @@ function openingControl(m, state, receiving = false) {
 
 async function rematch(m) {
   if (!admin || !score(m).winner) return;
+  if ([...m.team_a_ids,...m.team_b_ids].some(id=>!roster.some(p=>p.id===id)))
+    return say("Restore archived players before starting a rematch.");
   const teams = m.team_a.join(" / ") + " vs " + m.team_b.join(" / ");
   const visibility = m.published ? "public" : "private";
   if (!confirm("Start a new " + visibility + " standalone match for " + teams + "?")) return;
@@ -323,6 +327,7 @@ function card(m, expanded = false) {
   status.className = "match-status";
   if (deuce || s.gamePoint) status.classList.add("clutch");
   if (s.winner) c.classList.add("complete");
+  if (s.matchPoint) c.dataset.clutch = String(s.gamePoint);
   c.append(status);
   let line = el("div", "");
   line.className = "score";
@@ -482,6 +487,7 @@ function card(m, expanded = false) {
   c.append(stats);
   const n = el("nav", "");
   if (admin) {
+    if (!m.tournament_id) n.append(btn("Edit match", () => editMatch(m)));
     if (s.winner) n.append(btn("Rematch", () => rematch(m)));
     if (m.points.length && !(m.tournament_id && s.winner))
       n.append(btn("Undo", () => undoPoint(m)));
@@ -491,7 +497,7 @@ function card(m, expanded = false) {
           check(
             await db
               .from("matches")
-              .update({ published: !m.published })
+              .update({ published: !m.published }).is("archived_at",null)
               .eq("id", m.id),
           );
           await load();
@@ -614,17 +620,18 @@ function renderPlayer() {
     box.textContent = "Loading…";
     return;
   }
-  let name;
-  try { name = decodeURIComponent(location.hash.slice(8)); } catch { name = ""; }
-  const recent = recentResults(publicMatches, name);
+  let key;
+  try { key = decodeURIComponent(location.hash.slice(8)); } catch { key = ""; }
+  const player = findPlayer(publicMatches, key);
+  const recent = player ? recentResults(publicMatches, player.id) : [];
   if (!recent.length) {
     box.append(empty("No public results", "Check the player name in Rankings.", "rankings"));
     return;
   }
-  box.append(el("h2", name), el("p", "Last five completed public matches"));
+  box.append(el("h2", player.name), el("p", "Last five completed public matches"));
   for (const match of recent) {
     const state = score(match);
-    const side = match.team_a.includes(name) ? 1 : 2;
+    const side = match.team_a_ids.includes(player.id) ? 1 : 2;
     const won = state.winner === side;
     const row = el("a", "");
     row.href = "#" + matchRoute(match);
@@ -641,56 +648,21 @@ function renderPlayer() {
   }
 }
 
-const playerSearch = $("playerSearch");
-function normalizeName(name) {
-  return name.trim().replace(/\s+/g, " ").toLowerCase().normalize("NFC");
-}
-
-function filterHistory() {
-  const query = normalizeName(playerSearch.value);
-  const cards = $("history").querySelectorAll(".match-card");
-  let count = 0;
-  for (const card of cards) {
-    const matches = card.dataset.players.includes(query);
-    card.hidden = !matches;
-    if (matches) count++;
-  }
-  $("history").classList.toggle("one-result", count === 1);
-  $("clearSearch").hidden = !playerSearch.value;
-  $("noPlayerResults").hidden = !cards.length || count > 0;
-  $("resultCount").textContent = !cards.length ? "" :
-    count + (count === 1 ? " result" : " results");
-}
-
-playerSearch.addEventListener("input", filterHistory);
-$("clearSearch").onclick = () => {
-  playerSearch.value = "";
-  filterHistory();
-  playerSearch.focus();
-};
+const results = createHistory({ card, empty });
 
 async function load() {
   const request = ++generation;
   // Only admins need brackets in the background for automatic round progression.
   const needCups = admin || location.hash === "#tournaments";
-  const [matchRows, cupRows, players] = await Promise.all([
-    db.from("matches").select("*").order("created_at", { ascending: false }),
-    needCups
-      ? db
-          .from("tournaments")
-          .select("*")
-          .order("created_at", { ascending: false })
-      : null,
-    admin ? db.from("players").select("*").order("name") : null,
-  ]);
+  const { matches, cups, players, archived } = await loadClub(
+    db, admin, needCups, () => request === generation,
+  );
   if (request !== generation) return;
-  const matches = check(matchRows),
-    cups = cupRows ? check(cupRows) : null;
-  roster = players ? check(players) : [];
+  roster = players;
   $("sync").textContent =
     "Updated " +
     new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-  const next = JSON.stringify([matches, cups, roster, admin, clubDay()]);
+  const next = JSON.stringify([matches, cups, roster, archived, admin, clubDay()]);
   if (snapshot === next) return;
   const opened = new Set(
     [...document.querySelectorAll("details[open]")].map(detailKey),
@@ -704,30 +676,10 @@ async function load() {
   const live = [],
     finished = [];
   for (const m of matches) (score(m).winner ? finished : live).push(m);
-  for (const [id, list] of [
-    ["live", live],
-    ["history", finished],
-  ]) {
-    $(id).replaceChildren(...list.map((m) => {
-      const item = card(m);
-      if (id === "history") {
-        // Separate players so a query cannot span two teammates' names.
-        item.dataset.players = [...m.team_a, ...m.team_b].map(normalizeName).join("\n");
-      }
-      return item;
-    }));
-    if (!list.length)
-      $(id).append(
-        id === "live"
-          ? empty("No live matches", "Check back when play begins.", "matches")
-          : empty(
-              "No results yet",
-              "Finished matches will appear here.",
-              "history",
-            ),
-      );
-  }
-  filterHistory();
+  $("live").replaceChildren(...live.map(match => card(match)));
+  if (!live.length)
+    $("live").append(empty("No live matches", "Check back when play begins.", "matches"));
+  results.update(finished);
   publicMatches = matches.filter((m) => m.published);
   renderSharedMatch();
   renderPlayer();
@@ -737,7 +689,8 @@ async function load() {
     else overlay.close();
   }
   const showResults = !live.length && finished.length > 0;
-  $("featuredTitle").textContent = showResults ? "Latest result" : "Who's playing now?";
+  $("boardTitle").textContent = showResults ? "Latest result" : "Live scoreboard";
+  displayStrip(live[0] || finished[0], openBoard);
   $("more").textContent = showResults ? "All results" : "All live matches";
   $("more").onclick = () => navigate(showResults ? "history" : "matches");
   $("featured").className = "";
@@ -749,6 +702,8 @@ async function load() {
   setStat("statLive", live.length);
   setStat("statHistory", finished.length);
   if (admin) {
+    renderArchive(archived);
+    seeds = seeds.filter(id => roster.some(p => p.id === id));
     $("roster").replaceChildren(...roster.map(playerRow));
     if (!roster.length) $("roster").textContent = "No players yet.";
     for (const id of ["a1", "a2", "b1", "b2"]) {
@@ -803,12 +758,15 @@ async function session() {
   let u = (await db.auth.getUser()).data.user;
   admin = false;
   if (u) admin = check(await db.rpc("is_shuttlerhub_admin"));
+  document.body.classList.toggle("managing", admin);
   $("auth").close();
   if (!admin) {
     generation++;
     snapshot = "";
     publicMatches = null;
     $("renameDialog").close();
+    $("matchEditor").close();
+    $("detailsForm").reset();
     roster = [];
     seeds = [];
     document.querySelector("main").append(notice);
@@ -820,7 +778,7 @@ async function session() {
       "history",
       "featured",
       "cups",
-      "roster",
+      "roster", "restoreList",
       "cupPlayers",
       "cupPairs",
       "a1",
@@ -829,8 +787,8 @@ async function session() {
       "b2",
     ])
       $(id).replaceChildren();
-    playerSearch.value = "";
-    filterHistory();
+    results.clear();
+    $("scoreStrip").textContent = "Loading scores…";
     for (const id of ["statHistory", "statLive", "statRank"]) setStat(id);
   }
   document.querySelectorAll("[data-admin]").forEach((e) => (e.hidden = !admin));
@@ -938,6 +896,55 @@ $("verify").onsubmit = async (e) => {
     $("verifyButton").textContent = "Verify & sign in";
   }
 };
+$("cancelEdit").onclick = () => $("matchEditor").close();
+function editMatch(m) {
+  if (!admin || m.tournament_id) return;
+  const dialog = $("matchEditor");
+  $("editName").value = m.name;
+  $("editDate").value = m.match_date || "";
+  $("editVenue").value = m.venue || "";
+  $("detailsForm").onsubmit = event => {
+    event.preventDefault();
+    run(async () => {
+      if (!admin) return;
+      const changes = {
+        name: $("editName").value.trim(),
+        match_date: $("editDate").value || null,
+        venue: $("editVenue").value.trim() || null,
+      };
+      // Compare only metadata. Concurrent rallies are independent and never overwritten.
+      let query = db.from("matches").update(changes).eq("id",m.id)
+        .is("archived_at",null).is("tournament_id",null).eq("name",m.name);
+      for (const field of ["venue","match_date"])
+        query = m[field] == null ? query.is(field,null) : query.eq(field,m[field]);
+      const rows = check(await query.select("id"));
+      dialog.close();
+      await load();
+      say(rows.length ? "Match updated." : "Match changed. Reopen the editor and check the details.");
+    });
+  };
+  dialog.showModal();
+}
+function renderArchive(archived) {
+  const list = $("restoreList");
+  list.replaceChildren();
+  for (const table of ["players","matches"]) {
+    for (const item of archived[table]) {
+      const row = el("div","");
+      const label = table === "players" ? "Player · " + item.name :
+        item.name + " · " + matchInfo(item) + " · " + item.team_a.join(" / ") + " vs " + item.team_b.join(" / ");
+      row.append(el("span",label),btn("Restore",async () => {
+        if (!admin || !confirm("Restore " + label + "?" + (table === "matches" ? " It will stay private." : ""))) return;
+        const rows = check(await db.from(table).update({archived_at:null})
+          .eq("id",item.id).eq("archived_at",item.archived_at).select("id"));
+        await load();
+        say(rows.length ? "Restored." : "Already changed. Check the list.");
+      }));
+      list.append(row);
+    }
+  }
+  if (!list.childElementCount) list.textContent = "Nothing archived.";
+}
 function playerRow(player) {
   const row = el("div", "");
   const edit = el("button", "Rename");
@@ -952,7 +959,15 @@ function playerRow(player) {
       run(() => renamePlayer(player));
     };
   };
-  row.append(el("span", player.name), edit);
+  const remove = btn("Archive", async () => {
+    if (!admin || !confirm("Archive " + player.name + "? Their scores and cup history will remain.")) return;
+    const rows = check(await db.from("players").update({ archived_at: new Date().toISOString() })
+      .eq("id",player.id).eq("name",player.name).is("archived_at",null).select("id"));
+    await load();
+    say(rows.length ? "Player archived." : "Player changed. Check the roster.");
+  });
+  remove.setAttribute("aria-label","Archive " + player.name);
+  row.append(el("span", player.name), edit, remove);
   return row;
 }
 
@@ -970,7 +985,6 @@ async function renamePlayer(player) {
       : "Could not rename this player. Refresh and try again.";
     return;
   }
-  seeds = seeds.map((seed) => seed === player.name ? name : seed);
   $("renameDialog").close();
   await load();
   say("Player renamed.");
@@ -1028,8 +1042,8 @@ $("create").onsubmit = (e) => {
         best_of: Number($("best").value),
         first_server: $("firstServer").value,
         first_receiver: doubles ? Number($("firstReceiver").value) : 1,
-        team_a: names.slice(0, n),
-        team_b: names.slice(n),
+        team_a_ids: ids.slice(0, n),
+        team_b_ids: ids.slice(n),
         published: $("publish").checked,
       }),
     );
@@ -1086,13 +1100,13 @@ window.addEventListener("hashchange", () => {
   if (/^#(player|match)\//.test(location.hash)) window.scrollTo(0, 0);
   if (!admin && location.hash === "#tournaments") refresh();
 });
-let theme = "light";
+let theme = "dark";
 try {
-  theme = localStorage.getItem("shuttlerhub-theme") || "light";
+  theme = localStorage.getItem("shuttlerhub-theme") || "dark";
 } catch {}
 function applyTheme() {
   document.documentElement.dataset.theme = theme;
-  $("theme").textContent = theme === "dark" ? "☀" : "◑︎";
+  $("theme").title = theme === "dark" ? "Use light mode" : "Use dark mode";
   $("theme").setAttribute("aria-pressed", String(theme === "dark"));
 }
 applyTheme();
@@ -1167,8 +1181,9 @@ function renderDraw() {
 $("cupFormat").onchange = $("cupSize").onchange = renderDraw;
 $("cupPairs").onchange = updatePairOptions;
 
-function seedLabel(name) {
-  return seeds.includes(name) ? seeds.indexOf(name) + 1 + ". " + name : name;
+function seedLabel(id) {
+  const name = roster.find(player => player.id === id)?.name || "";
+  return seeds.includes(id) ? seeds.indexOf(id) + 1 + ". " + name : name;
 }
 function renderCups(matches, cups) {
   let box = $("cups");
@@ -1180,15 +1195,15 @@ function renderCups(matches, cups) {
         let l = el("label", "");
         let i = document.createElement("input");
         i.type = "checkbox";
-        i.value = p.name;
-        i.checked = seeds.includes(p.name);
+        i.value = p.id;
+        i.checked = seeds.includes(p.id);
         i.onchange = () => {
-          seeds = seeds.filter((n) => n !== p.name);
-          if (i.checked) seeds.push(p.name);
+          seeds = seeds.filter((n) => n !== p.id);
+          if (i.checked) seeds.push(p.id);
           for (const input of $("cupPlayers").querySelectorAll("input"))
             input.nextSibling.textContent = seedLabel(input.value);
         };
-        l.append(i, el("span", seedLabel(p.name)));
+        l.append(i, el("span", seedLabel(p.id)));
         return l;
       }),
     );
@@ -1201,40 +1216,7 @@ function renderCups(matches, cups) {
         ? t.entrants.length / 2 + " teams · Doubles knockout"
         : t.entrants.length + " players · Singles knockout"),
     );
-    let grid = el("div", "");
-    grid.className = "bracket";
-    for (let x of bracketPlan(t, matches)) {
-      let n = el("div", "");
-      n.className = "bracket-slot";
-      n.dataset.round = x.r;
-      if (x.count === 1) n.classList.add("final-slot");
-      n.append(
-        el("small", x.count === 1 ? "Final" : "Round " + x.r),
-        el("p", (x.a?.join(" / ") || "TBD") + " vs " + (x.b?.join(" / ") || "TBD")),
-      );
-      if (x.match) {
-        let s = score(x.match);
-        n.append(
-          el(
-            "b",
-            s.winner
-              ? (t.format === "doubles" ? "Winners: " : "Winner: ") +
-                  (s.winner === 1 ? x.match.team_a : x.match.team_b).join(" / ")
-              : s.a + " – " + s.b,
-          ),
-        );
-        if (s.winner) n.classList.add("decided");
-        let b = el("button", "Scoreboard");
-        b.onclick = () => openBoard(x.match);
-        n.append(b);
-      }
-      grid.append(n);
-    }
-    for (const node of grid.children) {
-      if (node.previousElementSibling?.dataset.round !== node.dataset.round)
-        node.classList.add("round-start");
-    }
-    a.append(grid);
+    a.append(drawCup(t, matches, openBoard));
     box.append(a);
   }
   if (!cups.length)
@@ -1253,11 +1235,11 @@ $("cupForm").onsubmit = (e) => {
     const doubles = format === "doubles";
     const entrants = doubles
       ? [...$("cupPairs").querySelectorAll("select")].map(
-          input => roster.find(player => player.id === input.value)?.name,
+          input => input.value,
         )
       : [...seeds];
     const count = doubles ? entrants.length / 2 : entrants.length;
-    if (![4, 8, 16].includes(count) || entrants.some(name => !name) ||
+    if (![4, 8, 16].includes(count) || entrants.some(id => !id) ||
         new Set(entrants).size !== entrants.length)
       throw Error(doubles ? "Choose two distinct players per team without repeats."
         : "Choose 4, 8 or 16 distinct player names.");
@@ -1269,7 +1251,7 @@ $("cupForm").onsubmit = (e) => {
           match_date: $("cupDate").value,
           venue: $("cupVenue").value.trim() || null,
           format,
-          entrants,
+          entrant_ids: entrants,
           best_of: Number($("cupBest").value),
           published: $("cupPublic").checked,
         })
@@ -1304,50 +1286,26 @@ function renderProfiles(matches) {
 }
 
 function renderTable(matches, box, home) {
-  let data = new Map();
-  for (let m of matches.filter((x) => x.published)) {
-    let s = score(m);
-    if (!s.winner) continue;
-    for (let [i, team, opp] of [
-      [1, m.team_a, m.team_b],
-      [2, m.team_b, m.team_a],
-    ])
-      for (let name of team) {
-        let p = data.get(name) || { played: 0, wins: 0, opponents: new Map() };
-        p.played++;
-        p.wins += Number(s.winner === i);
-        for (let o of opp) {
-          let v = p.opponents.get(o) || [0, 0];
-          v[0]++;
-          v[1] += Number(s.winner === i);
-          p.opponents.set(o, v);
-        }
-        data.set(name, p);
-      }
-  }
+  const data = standings(matches);
+  if (!home) renderPodium(data);
   if (home) {
-    setStat("statRank", data.size);
+    setStat("statRank", data.length);
     box.className = "";
   }
   box.replaceChildren();
-  if (!data.size) {
+  if (!data.length) {
     box.append(empty(!home && weekly ? "No results this week" : "Rankings pending",
       "Complete a public match to see the standings.", "rankings"));
     return;
   }
-  let list = [...data].sort(
-    (a, b) =>
-      b[1].wins - a[1].wins ||
-      b[1].wins / b[1].played - a[1].wins / a[1].played ||
-      a[0].localeCompare(b[0]),
-  );
-  if (home) list = list.slice(0, 5);
-  list.forEach(([name, p], i) => {
+  const list = home ? data.slice(0, 5) : data;
+  list.forEach((p, i) => {
+    const { name } = p;
     let d = el("details", "");
     d.className = "profile";
     const summary = el("summary", "");
     const link = el("a", name);
-    link.href = "#player/" + encodeURIComponent(name);
+    link.href = "#player/" + encodeURIComponent(p.id);
     link.title = "Last five results for " + name;
     summary.append(
       el("span", i + 1),
@@ -1367,8 +1325,8 @@ function renderTable(matches, box, home) {
     meter.style.setProperty("--share", (p.wins * 100) / p.played + "%");
     meter.setAttribute("aria-hidden", "true");
     d.querySelector("h4").before(meter);
-    for (let [o, v] of p.opponents)
-      d.append(el("p", o + " · " + v[1] + " wins / " + v[0] + " meetings"));
+    for (const opponent of p.opponents.values())
+      d.append(el("p", opponent.name + " · " + opponent.wins + " wins / " + opponent.played + " meetings"));
     box.append(d);
   });
 }
@@ -1384,7 +1342,7 @@ setInterval(refresh, 15000);
 window.addEventListener("online", refresh);
 document.addEventListener("visibilitychange", refresh);
 db.auth.onAuthStateChange((event) => {
-  if (event === "SIGNED_OUT" && admin && !busy)
+  if (event === "SIGNED_OUT" && admin)
     setTimeout(() => session().catch((e) => say(e.message)), 0);
 });
 session().catch((e) => say(e.message));

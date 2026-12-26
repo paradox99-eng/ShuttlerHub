@@ -848,50 +848,9 @@ html:not([data-awake]) .wake-status {
 }
 
 /* Club home */
-.hero {
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
-  color: #fffdf1;
-  background: linear-gradient(105deg,#0c3337 18%,#116554 92%);
-  padding: 20px 30px;
-  border-radius: 18px;
-  margin-bottom: 20px;
-}
-.hero::before {
-  content: "";
-  position: absolute;
-  inset: -60% -2% -60% auto;
-  width: 37%;
-  transform: skew(-28deg);
-  border-inline: 3px solid #e6ffcd40;
-  background: linear-gradient(90deg, transparent 48%, #e6ffcd40 48% 49%, transparent 49%),
-    linear-gradient(transparent 45%, #e6ffcd40 45% 46%, transparent 46%);
-  z-index: -1;
-}
-.flight {
-  position: absolute;
-  right: 0;
-  top: 0;
-  height: 100%;
-  width: 32%;
-  object-fit: contain;
-  z-index: -1;
-}
-.hero p {
-  color: var(--lime);
-  font-size: 14px;
-  font-weight: bold;
-  margin: 0 0 4px;
-}
 h1, .club-board h2, .club-album h2 {
-  font-family: Georgia, "Times New Roman", serif;
   letter-spacing: -.04em;
   line-height: 1.08;
-}
-h1 {
-  font-size: clamp(30px, 3.4vw, 46px);
-  max-width: 69%;
 }
 .match-links {
   display: flex;
@@ -973,7 +932,7 @@ h1 {
   padding: 5px 12px;
   background: #fffbed;
   color: #102639;
-  font: bold 18px Georgia, serif;
+  font: bold 17px Inter, sans-serif;
   transform: rotate(-2deg);
 }
 @media (max-width: 900px) {
@@ -981,9 +940,6 @@ h1 {
   .club-album { margin-top: 26px; }
 }
 @media (max-width: 650px) {
-  .hero { padding: 15px; margin-bottom: 12px; border-radius: 14px; }
-  .hero p { font-size: 12px; }
-  h1 { font-size: clamp(23px,6.5vw,34px); max-width: 76%; }
   .club-album > div { grid-template-columns: 1fr; gap: 12px; }
   .club-board .profile { padding: 5px 0; }
   .metrics button { font-size: 12px; }

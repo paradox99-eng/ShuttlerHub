@@ -1,3 +1,4 @@
+import {paintStadium} from "./stadium.js";
 // A software-friendly renderer for PCs without WebGL 2 and data-saving connections.
 export function createLite(canvas) {
   const ctx = canvas.getContext("2d");
@@ -168,6 +169,7 @@ export function createLite(canvas) {
     ctx.textAlign = "center";
     ctx.fillText("★", 0, -20);
   }
+  let paused,progress,sky;
   let mode,
     service,
     frame,
@@ -178,14 +180,15 @@ export function createLite(canvas) {
   function resize() {
     canvas.width = Math.max(1, canvas.clientWidth);
     canvas.height = Math.max(1, canvas.clientHeight);
+    if(paused && start)draw(start);
   }
   canvas.onpointermove = (e) =>
     (goal = (e.offsetX / canvas.width - 0.5) * 0.85);
   canvas.onpointerleave = () => (goal = 0);
   canvas.onclick = () => (start = performance.now());
   function draw(now) {
-    frame = requestAnimationFrame(draw);
-    if (now - previous < 32) return;
+    if(!paused)frame = requestAnimationFrame(draw);
+    if (!paused && now - previous < 32) return;
     previous = now;
     const t = (now - start) / 1000,
       w = canvas.width,
@@ -194,6 +197,24 @@ export function createLite(canvas) {
     turn += (goal - turn) * 0.16;
     ctx.clearRect(0, 0, w, h);
     ctx.save();
+    if(mode==="rally"){
+      sky??=paintStadium(1024,576);
+      ctx.drawImage(sky,0,0,w,h);
+      ctx.fillStyle="#082432";ctx.fillRect(0,h*.54,w,h*.46);
+      for(const d of [-1,1]){
+        line(cyan,2,w*(.5+d*.15),h*.54,w*(.5+d*.76),h);
+        line(lime,1,w*(.5+d*.12),h*.54,w*(.5+d*.68),h);
+      }
+      line(cyan,1,0,h*.66,w,h*.66);
+      const portrait=w<=720 && w/h<1.2;
+      const k=Math.min(1,progress*4);
+      ctx.translate(w*(.5+(portrait?.14:.21)*(1-k)),h*(portrait?.52:.36));
+      ctx.scale(scale,scale);
+      if(progress>.19 && progress<.51)smash((progress-.19)*5);
+      else shuttle(0,progress>.5?(progress-.5)*95:4*Math.sin(t),(.54-k*.32),.98+turn*.2);
+      ctx.restore();
+      return;
+    }
     ctx.translate(w / 2, h / 2);
     ctx.scale(scale, scale);
     ctx.rotate(turn * 0.55);
@@ -213,7 +234,8 @@ export function createLite(canvas) {
     cancelAnimationFrame(frame);
     window.removeEventListener("resize", resize);
   }
-  function show(name, serve) {
+  function show(name, serve, freeze=false, position=0) {
+    paused=freeze;progress=position;
     stop();
     mode = name;
     service = serve;
@@ -224,6 +246,7 @@ export function createLite(canvas) {
     draw(start);
   }
   return {
+    seek(p){progress=p},
     stop,
     show,
     orient: (degrees) => (goal = Math.max(-0.4, Math.min(0.4, degrees / 60))),

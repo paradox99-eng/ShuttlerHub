@@ -28,28 +28,20 @@ with sync_playwright() as playwright:
         assert page.locator("canvas").count() == 1
         assert page.evaluate("document.body.scrollWidth <= innerWidth")
 
-    page.add_init_script("localStorage.setItem('hub-motion', 'off')")
+    page.set_default_timeout(150000)
     page.goto(url)
-    assert page.locator('#motion, .scene-switch, [data-model]').count() == 0
-    check_scene("shuttle")
-    def check_rotation():
-        for model in ["smash", "court", "shuttle"]:
-            page.wait_for_selector(f'.hero [data-scene="{model}"].rendered canvas', timeout=15000)
-            check_scene(model)
-        times = page.evaluate("window.sceneTimes")
-        assert len(times) == 4, times
-        assert all(9700 <= b-a <= 14000 for a,b in zip(times,times[1:])), times
-        print("Scene timings", times)
-
-    def track_rotation():
-        page.evaluate("""() => {
-          window.sceneTimes = [performance.now()];
-          new MutationObserver(() => sceneTimes.push(performance.now()))
-            .observe(document.querySelector('.hero .stage'), {attributes:true, attributeFilter:['data-scene']});
-        }""")
-
-    track_rotation()
-    check_rotation()
+    check_scene("rally")
+    assert page.get_attribute("canvas","data-renderer")=="3d"
+    assert page.is_visible(".strip-score")
+    for position in [.31,.58,.93]:
+        page.evaluate("p=>scrollTo(0,innerHeight*1.5*p)",position)
+        page.wait_for_timeout(220)
+        check_scene("rally")
+    page.click("#pauseMotion")
+    assert page.get_attribute("#pauseMotion","aria-pressed")=="true"
+    page.click("#skipScores")
+    assert page.locator("#featured").bounding_box()["y"]<260
+    page.click("#pauseMotion")
     visit("rankings")
     check_scene("podium")
     visit("tournaments")
@@ -65,7 +57,7 @@ with sync_playwright() as playwright:
     assert page.get_attribute(".serve-map", "data-serve") == "1-1-doubles"
     page.keyboard.press("Escape")
     visit("home")
-    check_scene("shuttle")
+    check_scene("rally")
     page.emulate_media(reduced_motion="reduce")
     page.set_viewport_size({"width": 1440, "height": 900})
     page.add_init_script("""const get = HTMLCanvasElement.prototype.getContext;
@@ -74,9 +66,12 @@ with sync_playwright() as playwright:
     }""")
     page.reload()
     page.wait_for_selector('canvas[data-renderer="2d"]')
-    check_scene("shuttle")
-    track_rotation()
-    check_rotation()
+    check_scene("rally")
+    assert page.evaluate("document.documentElement.hasAttribute('data-still')")
+    page.emulate_media(reduced_motion="no-preference")
+    page.wait_for_selector("html:not([data-still])")
+    page.reload()
+    page.wait_for_selector('canvas[data-renderer="2d"]')
     assert page.is_visible("#featured article")
     assert not errors, errors
     browser.close()

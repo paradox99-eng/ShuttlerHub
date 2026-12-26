@@ -5,7 +5,7 @@ import { pendingFixtures } from "../cups.js";
 
 const result = {
   name: "Open", best_of: 1, format: "doubles", id: "1", published: true,
-  team_a: ["Ana", "Meera"], team_b: ["Dev", "Mira"], points: Array(21).fill(2),
+  team_a_ids: ["Ana", "Meera"], team_b_ids: ["Dev", "Mira"], points: Array(21).fill(2),
   venue: "Court 1", match_date: "2026-12-28", tournament_id: "cup",
   first_server: "b2", first_receiver: 2,
 };
@@ -27,8 +27,8 @@ test("last five public finishes by exact player, newest first", () => {
 });
 test("rematches keep both pairs and privacy but reset the score and bracket", () => {
   const fresh = rematchRow({...result,published:false});
-  assert.deepEqual(fresh.team_a,result.team_a);
-  assert.deepEqual(fresh.team_b,result.team_b);
+  assert.deepEqual(fresh.team_a_ids,result.team_a_ids);
+  assert.deepEqual(fresh.team_b_ids,result.team_b_ids);
   assert.equal(fresh.venue,result.venue);
   assert.equal(fresh.published,false);
   assert.equal(fresh.first_server,"b2");
@@ -37,6 +37,6 @@ test("rematches keep both pairs and privacy but reset the score and bracket", ()
   assert.ok(!fresh.id && !fresh.tournament_id);
 });
 test("cup fixtures inherit venue and date", () => {
-  const rows = pendingFixtures({...result,entrants:["A","B","C","D","E","F","G","H"]},[]);
+  const rows = pendingFixtures({...result,entrant_ids:["A","B","C","D","E","F","G","H"]},[]);
   assert.ok(rows.length === 2 && rows.every(m=>m.venue===result.venue && m.match_date===result.match_date));
 });

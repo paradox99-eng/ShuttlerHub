@@ -3,14 +3,14 @@ import { matchState as score } from "./scoring.js";
 export function bracketPlan(t, matches) {
   let result = [];
   const size = t.format === "doubles" ? 2 : 1;
-  let count = t.entrants.length / (2 * size);
+  let count = t.entrant_ids.length / (2 * size);
   for (let r = 1; count >= 1; r++, count /= 2) {
     for (let slot = 0; slot < count; slot++) {
       let a, b;
       if (r === 1) {
         const start = slot * 2 * size;
-        a = t.entrants.slice(start, start + size);
-        b = t.entrants.slice(start + size, start + 2 * size);
+        a = t.entrant_ids.slice(start, start + size);
+        b = t.entrant_ids.slice(start + size, start + 2 * size);
       } else {
         let prev = [slot * 2, slot * 2 + 1].map((n) =>
           matches.find(
@@ -23,7 +23,7 @@ export function bracketPlan(t, matches) {
         [a, b] = prev.map((m) => {
           if (!m) return null;
           let w = score(m).winner;
-          return w ? (w === 1 ? m.team_a : m.team_b) : null;
+          return w ? (w === 1 ? m.team_a_ids : m.team_b_ids) : null;
         });
       }
       let match = matches.find(
@@ -52,8 +52,8 @@ export function pendingFixtures(t, matches) {
         (x.slot + 1),
       format: t.format || "singles",
       best_of: t.best_of,
-      team_a: x.a,
-      team_b: x.b,
+      team_a_ids: x.a,
+      team_b_ids: x.b,
       published: t.published,
       match_date: t.match_date || null,
       venue: t.venue || null,

@@ -37,13 +37,13 @@ export function weekMatches(matches, today) {
 }
 export function recentResults(matches, player) {
   return matches.filter(m => m.published &&
-    (m.team_a.includes(player) || m.team_b.includes(player)) && matchState(m).winner)
+    (m.team_a_ids.includes(player) || m.team_b_ids.includes(player)) && matchState(m).winner)
     .sort((a, b) => matchDay(b).localeCompare(matchDay(a)) ||
       Date.parse(b.created_at) - Date.parse(a.created_at)).slice(0, 5);
 }
 export function rematchRow(m) {
   return {
-    name: m.name, format: m.format, team_a: [...m.team_a], team_b: [...m.team_b],
+    name: m.name, format: m.format, team_a_ids: [...m.team_a_ids], team_b_ids: [...m.team_b_ids],
     first_server: m.first_server || "a1", first_receiver: m.first_receiver || 1,
     best_of: m.best_of, published: m.published, points: [],
     venue: m.venue || null, match_date: clubDay(),

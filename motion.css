@@ -699,3 +699,38 @@ select:focus {
     left: 50% !important;
   }
 }
+
+
+/* Score effects never participate in layout or intercept input. */
+.score {position:relative}
+.rally-lane {position:absolute;inset:0;perspective:460px;pointer-events:none;z-index:2;color:var(--lime)}
+.rally-lane[data-side="2"] {color:#57faff}
+.point-shuttle {position:absolute;transform-style:preserve-3d;width:12px;height:36px;margin:-18px -6px}
+.point-shuttle i {position:absolute;left:2px;bottom:8px;width:8px;height:27px;transform-origin:center bottom;
+  background:linear-gradient(90deg,#66dceb,#fff 40%,currentColor);clip-path:polygon(0 0,100% 0,68% 74%,55% 100%,42% 100%,30% 74%);border-radius:50%}
+.point-shuttle:after {content:"";position:absolute;bottom:0;left:-1px;width:14px;height:9px;background:#fff;border-top:4px solid currentColor;border-radius:3px 3px 10px 10px;box-shadow:0 0 15px currentColor}
+.match-card[data-clutch] .clutch {color:#ffd995;background:#382319;border:1px solid #ffac5444;letter-spacing:.15em}
+body:not(.managing) .match-card[data-clutch] {
+  border-color:#faa55799;box-shadow:0 0 44px #ff94331c,inset 0 2px 28px #ff963015
+}
+body:not(.managing) .match-card[data-clutch="1"] .score-team:first-child,
+body:not(.managing) .match-card[data-clutch="2"] .score-team:nth-child(2) {
+  border-color:#ffbe64;background:radial-gradient(ellipse at 50% -5%,#74451c99,transparent 83%),#112331;
+  animation:deciding 2.5s ease-in-out infinite
+}
+@keyframes deciding {50%{box-shadow:inset 0 0 32px #ffa3212e,0 0 20px #ff98161a}}
+body:not(.managing) :is(#live,#sharedMatch) .match-card:only-child .score-team {
+  padding-block:clamp(24px,5vh,54px);
+}
+body:not(.managing) :is(#live,#sharedMatch) .match-card:only-child .score strong {
+  font-size:clamp(55px,10vw,119px)
+}
+.announcement .winner-cup {display:block;margin:0 auto 12px;width:62px;stroke:#ffc657;fill:#ffbd3822;filter:drop-shadow(0 0 12px #ffb92644)}
+#archive {margin-top:16px;border-top:1px solid var(--line);padding-top:10px}
+#roster>div,#restoreList>div {display:flex;gap:8px;align-items:center;padding:8px 0;flex-wrap:wrap}
+#roster>div span,#restoreList>div span {flex:1;min-width:68px}
+#roster button:last-child,#restoreList button {background:var(--card);color:var(--ink);border:1px solid var(--line)}
+#detailsForm {display:grid;gap:12px}
+#detailsForm .actions {margin:0}
+#detailsForm .actions button+button {background:var(--bg);color:var(--ink)}
+.managing .match-card .clutch,.managing .is-serving:before {animation:none}
