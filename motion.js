@@ -1,4 +1,5 @@
-import { newRallies, flyPoint, rollScore } from "./point.js";
+import { updatePaths } from "./honours.js";
+import { newRallies, flyPoint, rollScore, tinyShuttle } from "./point.js";
 // One renderer follows the active view. Never wait for graphics to score a rally.
 const reduce = matchMedia("(prefers-reduced-motion: reduce)");
 const hero = document.querySelector(".hero [data-scene]");
@@ -7,9 +8,11 @@ const intro=sequence.querySelector(".intro");
 const skip=document.getElementById("skipScores");
 let progress=0;
 const still=()=>reduce.matches;
+let pageEntry;
 function applyMotion(){
+  if (still()) pageEntry?.cancel();
   document.documentElement.toggleAttribute("data-still",still());
-  if(still())document.querySelectorAll(".rally-lane,.announcement,.confetti").forEach(el=>el.remove());
+  if(still())document.querySelectorAll(".tab-flight,.rally-lane,.announcement,.confetti").forEach(el=>el.remove());
 }
 applyMotion();
 let canvas = document.createElement("canvas");
@@ -281,6 +284,7 @@ export function scoreMotion(matches, score) {
   const visible =
     document.querySelector(".score-overlay[open]") ||
     document.querySelector("[data-page]:not([hidden])");
+  const advances = [];
   let winner;
   // Compare the saved logs before animating any copy of the board.
   // Initial load, metadata changes and undos simply render the current state.
@@ -302,11 +306,14 @@ export function scoreMotion(matches, score) {
   }
   for (const [id, b] of next) {
     const a = prior.get(id);
-    if (spectator && animated && a && !a.winner && b.winner && newRallies(a.log,b.log).length &&
+    if (!animated || !a || a.winner || !b.winner || !newRallies(a.log,b.log).length) continue;
+    if (matches.some(m => m.tournament_id && String(m.id) === id)) advances.push(id);
+    if (spectator &&
         (visible?.dataset.page==="matches" || [...(visible?.querySelectorAll(".match-card") || [])].some(c=>c.dataset.match===id)))
       winner = matches.find((m) => String(m.id) === id);
   }
   prior = next;
+  updatePaths(advances, next);
   const positions = new Map();
   document.querySelectorAll("#rankings .profile").forEach((row, index) => {
     const name = row.querySelector("summary a").textContent;
@@ -368,4 +375,32 @@ export function announce(label, teamA, teamB) {
   }
   (document.querySelector("dialog[open]") || document.body).append(panel);
   setTimeout(() => panel.remove(), 2250);
+}
+
+export function transitionTab(from, to) {
+  pageEntry?.cancel();
+  document.querySelector(".tab-flight")?.remove();
+  if (!from || still() || document.hidden || document.getElementById("si") || !Element.prototype.animate) return;
+  const tabs = Array.from(document.querySelectorAll(".navigation [data-view]"), button => button.dataset.view);
+  const start = tabs.indexOf(from), end = tabs.indexOf(to);
+  if (start < 0 || end < 0 || start === end) return;
+  const dir = end > start ? 1 : -1;
+  const page = document.querySelector('[data-page="' + to + '"]');
+  pageEntry = page.animate([
+    { opacity: .35, transform: 'translateX(' + (-14 * dir) + 'px)' },
+    { opacity: 1, transform: 'none' }
+  ], { duration: 300, easing: 'cubic-bezier(.2,.75,.28,1)' });
+
+  const flight = document.createElement("div");
+  flight.className = "tab-flight";
+  flight.setAttribute("aria-hidden","true");
+  flight.dataset.direction = dir;
+  flight.append(tinyShuttle());
+  document.body.append(flight);
+  const glide = flight.animate([
+    { transform: 'translateX(' + (-55 * dir) + 'vw) scaleX(' + dir + ')', opacity: 0 },
+    { opacity: 1, offset: .16 }, { opacity: 1, offset: .8 },
+    { transform: 'translateX(' + (55 * dir) + 'vw) scaleX(' + dir + ')', opacity: 0 }
+  ], { duration: 360, easing: 'cubic-bezier(.32,.12,.64,.95)' });
+  glide.onfinish = glide.oncancel = () => flight.remove();
 }

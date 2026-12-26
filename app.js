@@ -4,10 +4,10 @@ import { check, loadClub } from "./data.js";
 import { standings, findPlayer } from "./standings.js";
 import { clubDay, dateLabel, matchInfo, recentResults, rematchRow, weekBounds, weekMatches } from "./club.js";
 import { showResult } from "./result-image.js";
-import { renderPodium, drawCup } from "./honours.js";
+import { renderPodium, drawCup, updatePaths, resetTrees } from "./honours.js";
 import { pendingFixtures } from "./cups.js";
 import { screenWakeLock } from "./wake.js";
-import { syncScene, scoreMotion, announce } from "./motion.js";
+import { syncScene, scoreMotion, transitionTab, announce } from "./motion.js";
 const { createClient } = window.supabase;
 const db = createClient(
   "https://frycdpwdfdmyqxjoxamf.supabase.co",
@@ -188,6 +188,7 @@ window.addEventListener("pageshow", syncWakeLock);
 overlay.addEventListener("close", () => {
   if (!overlay.open) {
     focusMatch = null;
+    updatePaths();
     document.querySelector("main").append(notice);
     board.replaceChildren();
     syncWakeLock();
@@ -1087,7 +1088,8 @@ const pages = [
   "rankings",
   "tournaments",
 ];
-function showView(view) {
+let currentView;
+function showView(view, switching = false) {
   scoringId = null;
   if (view.startsWith("player/")) view = "player";
   if (view.startsWith("match/")) view = "match";
@@ -1099,6 +1101,9 @@ function showView(view) {
   document
     .querySelectorAll("[data-page]")
     .forEach((e) => (e.hidden = e.dataset.page !== view));
+  if (switching && currentView !== view) transitionTab(currentView, view);
+  currentView = view;
+  if (view === "tournaments") updatePaths();
   $("admin").hidden = !admin || !["players", "create"].includes(view);
   document.querySelectorAll(".navigation [data-view]").forEach((e) => {
     if (e.dataset.view === (view === "player" ? "rankings" : view)) e.setAttribute("aria-current", "page");
@@ -1109,7 +1114,7 @@ function showView(view) {
 }
 function navigate(view) {
   location.hash = view;
-  showView(view);
+  showView(view, true);
   $("auth").close();
   window.scrollTo(0, 0);
 }
@@ -1120,7 +1125,7 @@ window.addEventListener("hashchange", () => {
   if (decision.open) decision.close("cancel");
   overlay.close();
   $("resultDialog").close();
-  showView(location.hash.slice(1));
+  showView(location.hash.slice(1), true);
   if (/^#(player|match)\//.test(location.hash)) window.scrollTo(0, 0);
   if (!admin && location.hash === "#tournaments") refresh();
 });
@@ -1211,6 +1216,7 @@ function seedLabel(id) {
 }
 function renderCups(matches, cups) {
   let box = $("cups");
+  const scroll = resetTrees(box);
   box.replaceChildren();
   if (admin) {
     renderDraw();
@@ -1240,8 +1246,10 @@ function renderCups(matches, cups) {
         ? t.entrants.length / 2 + " teams · Doubles knockout"
         : t.entrants.length + " players · Singles knockout"),
     );
-    a.append(drawCup(t, matches, openBoard));
+    const grid = drawCup(t, matches, openBoard);
+    a.append(grid);
     box.append(a);
+    grid.scrollLeft = scroll.get(String(t.id)) || 0;
   }
   if (!cups.length)
     box.append(

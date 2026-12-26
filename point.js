@@ -6,10 +6,7 @@ export function newRallies(before, after) {
 }
 
 // A tiny CSS 3D model leaves the shared WebGL canvas free for the service map.
-export function flyPoint(score, previous, server) {
-  const lane = document.createElement("div");
-  lane.className="rally-lane";
-  lane.setAttribute("aria-hidden","true");
+export function tinyShuttle() {
   const bird=document.createElement("div");
   bird.className="point-shuttle";
   for (let i=0;i<12;i++) {
@@ -17,7 +14,14 @@ export function flyPoint(score, previous, server) {
     vane.style.transform="rotateY("+30*i+"deg) translateZ(4px) rotateX(-17deg)";
     bird.append(vane);
   }
-  lane.append(bird);
+  return bird;
+}
+
+export function flyPoint(score, previous, server) {
+  const lane = document.createElement("div");
+  lane.className="rally-lane";
+  lane.setAttribute("aria-hidden","true");
+  lane.append(tinyShuttle());
   score.append(lane);
   // One transform per update, even if several taps were saved together.
   // If service stays with the same side, make a shorter pass from centre.
