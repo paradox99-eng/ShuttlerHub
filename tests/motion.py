@@ -29,6 +29,7 @@ with sync_playwright() as playwright:
         assert page.evaluate("document.body.scrollWidth <= innerWidth")
 
     page.set_default_timeout(150000)
+    page.add_init_script("localStorage.setItem('rally-paused', 'yes')")
     page.goto(url)
     check_scene("rally")
     assert page.get_attribute("canvas","data-renderer")=="3d"
@@ -37,11 +38,13 @@ with sync_playwright() as playwright:
         page.evaluate("p=>scrollTo(0,innerHeight*1.5*p)",position)
         page.wait_for_timeout(220)
         check_scene("rally")
-    page.click("#pauseMotion")
-    assert page.get_attribute("#pauseMotion","aria-pressed")=="true"
+    assert page.locator("#pauseMotion").count() == 0
+    assert not page.locator("html[data-still]").count()
+    # The intro becomes inert near the end of the rally. Return to its visible start.
+    page.evaluate("scrollTo(0,0)")
+    page.wait_for_selector(".intro:not([inert]) #skipScores")
     page.click("#skipScores")
     assert page.locator("#featured").bounding_box()["y"]<260
-    page.click("#pauseMotion")
     visit("rankings")
     check_scene("podium")
     visit("tournaments")
@@ -60,6 +63,7 @@ with sync_playwright() as playwright:
     check_scene("rally")
     page.emulate_media(reduced_motion="reduce")
     page.set_viewport_size({"width": 1440, "height": 900})
+    assert page.locator("#pauseMotion").count() == 0
     page.add_init_script("""const get = HTMLCanvasElement.prototype.getContext;
     HTMLCanvasElement.prototype.getContext = function(type,...args){
       return type==="webgl2" ? null : get.call(this,type,...args)

@@ -53,21 +53,20 @@ Vercel runs the scoring tests and publishes only dist. The service worker provid
 ## Step 2 · Home
 
 The score strip uses the same match state as the original scoreboard. Scroll
-through the rally or use Skip to scores. Pause is saved locally. System reduced
-motion overrides the saved preference. Admin sessions skip the extended scroll.
+through the rally or use Skip to scores. Animation follows the device reduced-motion preference. Admin sessions skip the extended scroll.
 The Three.js arena waits for the first score or empty state. A canvas fallback
 handles data saver, reduced motion at startup, missing WebGL 2 or context loss.
 The app uses locally served Inter with its license in Inter-OFL.txt.
 No new database changes in Step 2.
 
 Run `python tests/motion.py` after building to check the WebGL rally, score
-access, pause, reduced motion, fallback and existing secondary scenes with
+access, reduced motion, fallback and existing secondary scenes with
 mock data. Software WebGL checks are functional tests, not hardware benchmarks.
 
 ## Step 3 — Live and Admin
 
 Spectator scoreboards animate new points with a CSS 3D shuttle. Match point
-highlights the leading side. Pause and reduced motion suppress the flight
+highlights the leading side. Reduced motion suppresses the flight
 and confetti. Admin scoring stays lightweight.
 
 Admins can correct a standalone match's title, date and venue. Participants,

@@ -38,23 +38,18 @@ header {
 .navigation [aria-current] {background:#c1ff4212;color:var(--lime)}
 .navigation svg {width:18px}
 .header-actions {gap:12px}
-#pauseMotion,#theme,.strip-open {
+#theme,.strip-open {
   display:inline-flex;align-items:center;justify-content:center;
   border-radius:50%;width:44px;height:44px;min-height:44px;
   border:1px solid #bdd9fa38;background:#a8c8ff09;color:white;
   padding:0;transition:background .2s;
 }
-#pauseMotion {border-radius:24px;width:auto;gap:8px;font-size:13px;padding:0 16px}
-#pauseMotion svg{width:17px;stroke-width:3.8px}
-#pauseMotion .play-icon {stroke-width:1.5px;fill:currentColor}
 #theme[aria-pressed=true] {transform:none}
-#theme:hover,#pauseMotion:hover,.strip-open:hover {background:#ffffff20}
-#pauseMotion[aria-pressed=true] .pause-icon,
-#pauseMotion[aria-pressed=false] .play-icon,
+#theme:hover,.strip-open:hover {background:#ffffff20}
 [data-theme=dark] .moon,[data-theme=light] .sun {display:none}
 [data-theme=light] header,[data-theme=light] .navigation {background:#f8fbff;color:var(--ink)}
 [data-theme=light] header {border-color:var(--line)}
-[data-theme=light] header :is(.brand,.navigation button,#theme,#pauseMotion){color:var(--ink);border-color:#b8c9d8}
+[data-theme=light] header :is(.brand,.navigation button,#theme){color:var(--ink);border-color:#b8c9d8}
 [data-theme=light] .navigation [aria-current] {background:#d6f7ed;color:#045650}
 [data-theme=light] .brand span {color:#007f68}
 
@@ -181,8 +176,6 @@ body:not(.managing) :is(.club-album figure,.club-board,#scores>section) {
   .navigation button {font-size:12px}
   .strip-line {padding-inline:12px;gap:14px}
   .strip-info b,.strip-game b {font-size:15px}
-  #pauseMotion span {display:none}
-  #pauseMotion {width:44px;padding:0}
 }
 @media(max-width:900px) {
   :root {--bottom:calc(64px + env(safe-area-inset-bottom));--top:64px}
@@ -192,7 +185,7 @@ body:not(.managing) :is(.club-album figure,.club-board,#scores>section) {
   .brand {font-size:20px}
   .brand img {width:32px;margin-right:7px}
   .header-actions {gap:7px}
-  #pauseMotion,#theme {height:40px;min-height:40px;width:40px}
+  #theme {height:40px;min-height:40px;width:40px}
   #scores>section,.club-board {padding:18px}
   #scoreStrip {gap:14px;padding:18px;bottom:28px}
   .strip-game {display:none}

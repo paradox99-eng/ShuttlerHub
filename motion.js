@@ -2,20 +2,14 @@ import { newRallies, flyPoint } from "./point.js";
 // One renderer follows the active view. Never wait for graphics to score a rally.
 const reduce = matchMedia("(prefers-reduced-motion: reduce)");
 const hero = document.querySelector(".hero [data-scene]");
-const pause=document.getElementById("pauseMotion");
 const sequence=document.getElementById("sequence");
 const intro=sequence.querySelector(".intro");
 const skip=document.getElementById("skipScores");
-let paused=false, progress=0;
-try { paused=localStorage.getItem("rally-paused")==="yes"; } catch {}
-const still=()=>paused || reduce.matches;
+let progress=0;
+const still=()=>reduce.matches;
 function applyMotion(){
   document.documentElement.toggleAttribute("data-still",still());
   if(still())document.querySelectorAll(".rally-lane,.announcement,.confetti").forEach(el=>el.remove());
-  pause.setAttribute("aria-pressed",String(still()));
-  pause.querySelector("span").textContent=still()?"Resume":"Pause";
-  pause.disabled=reduce.matches;
-  pause.setAttribute("aria-label",reduce.matches?"System reduced motion enabled":paused?"Resume animations":"Pause animations");
 }
 applyMotion();
 let canvas = document.createElement("canvas");
@@ -176,11 +170,6 @@ function changeMotion(){
   updateScroll();
   activate(inView);
 }
-pause.onclick=()=>{
-  paused=!paused;
-  try{localStorage.setItem("rally-paused",paused?"yes":"no")}catch{}
-  changeMotion();
-};
 reduce.addEventListener("change",changeMotion);
 window.addEventListener("scroll",updateScroll,{passive:true});
 window.addEventListener("resize",updateScroll);
