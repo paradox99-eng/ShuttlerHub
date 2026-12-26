@@ -46,6 +46,10 @@
     <link rel="manifest" href="/manifest.webmanifest" />
     <meta name="theme-color" content="#0a2030" />
     <link rel="icon" href="/icon.svg" />
+    <script>
+      // Treat the home shortcut as the root before the opener checks for deep links.
+      if (location.hash === "#home") history.replaceState(history.state, "", location.pathname + location.search);
+    </script>
   </head>
   <body>
 <!-- ShuttlerHub opener: paste directly after <body> -->

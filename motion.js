@@ -141,15 +141,27 @@ function start() {
   if (window.requestIdleCallback) requestIdleCallback(init, { timeout: 1500 });
   else setTimeout(init, 250);
 }
-// The first score is more important than the renderer.
-const featured=document.getElementById("featured");
-const waitForScore=new MutationObserver(()=>{
-  if(!featured.firstElementChild)return;
-  waitForScore.disconnect();
+// Give scores priority, but don't leave a static image on a slow connection.
+// Start the shuttle formation only after the opener finishes or is tapped.
+const featured = document.getElementById("featured");
+let scoreWaitExpired = false;
+const scoreObserver = new MutationObserver(startWhenVisible);
+const openerObserver = new MutationObserver(startWhenVisible);
+function startWhenVisible() {
+  if (document.getElementById("si")) return;
+  if (!featured.firstElementChild && !scoreWaitExpired) return;
+  clearTimeout(scoreTimeout);
+  scoreObserver.disconnect();
+  openerObserver.disconnect();
   requestAnimationFrame(start);
-});
-waitForScore.observe(featured,{childList:true});
-if(featured.firstElementChild)start();
+}
+const scoreTimeout = setTimeout(() => {
+  scoreWaitExpired = true;
+  startWhenVisible();
+}, 2500);
+scoreObserver.observe(featured, { childList: true });
+if (document.getElementById("si")) openerObserver.observe(document.body, { childList: true });
+startWhenVisible();
 function updateScroll(){
   if (!sequence.offsetHeight) return;
   const travel=sequence.offsetHeight-hero.offsetHeight;

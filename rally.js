@@ -230,14 +230,15 @@ export function createRally(renderer, low, racket) {
     const startY=portrait?-.018:.139;
     const z=3.42-7.38*flight;
     const hover=Math.sin(time*1.33);
+    const idle = portrait ? 0 : 1-ready;
     const pop=Math.max(ease(0,.025,p),ease(0,1.35,time));
     bird.scale.setScalar(lerp(scale,.067,flight)*(.84+.16*ease(.6,1,pop)));
     bird.position.set(
-      lerp(lerp(startX*aspect*2.8,.26,ready),-.52,flight),
-      lerp(1.86+2.8*startY,2.72,ready) + hover*.044*(1-ready)
+      lerp(lerp(startX*aspect*2.8,.26,ready),-.52,flight) + idle*.08*Math.sin(time*.95),
+      lerp(1.86+2.8*startY,2.72,ready) + hover*(.044*(1-ready)+.09*idle)
         -2.61*flight+3.5*flight*(1-flight), z);
-    bird.rotation.set(-.34-.09*Math.sin(time*.78)+impact*.75,.23+.1*Math.sin(time*.63),
-      -1.04+.04*hover+ready*1.58-impact*1.51+flight*.72,"ZXY");
+    bird.rotation.set(-.34-.09*Math.sin(time*.78)+impact*.75,.23+(.1+.28*idle)*Math.sin(time*.63),
+      -1.04+(.04+.09*idle)*hover+ready*1.58-impact*1.51+flight*.72,"ZXY");
     form(pop);
     floorSpot.copy(bird.position);
     const sweep=ease(.095,.32,p);

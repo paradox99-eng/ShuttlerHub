@@ -211,7 +211,11 @@ export function createLite(canvas) {
       ctx.translate(w*(.5+(portrait?.14:.21)*(1-k)),h*(portrait?.52:.36));
       ctx.scale(scale,scale);
       if(progress>.19 && progress<.51)smash((progress-.19)*5);
-      else shuttle(0,progress>.5?(progress-.5)*95:4*Math.sin(t),(.54-k*.32),.98+turn*.2);
+      else {
+        const idle = portrait || paused ? 0 : 1-k;
+        shuttle(8*idle*Math.sin(t*.95),progress>.5?(progress-.5)*95:(4+10*idle)*Math.sin(t),
+          .54-k*.32,.98+turn*.2+.14*idle*Math.sin(t*1.33));
+      }
       ctx.restore();
       return;
     }
