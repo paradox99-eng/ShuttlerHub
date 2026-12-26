@@ -48,6 +48,329 @@
     <link rel="icon" href="/icon.svg" />
   </head>
   <body>
+<!-- ShuttlerHub opener: paste directly after <body> -->
+<style>
+  #si { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 9999; cursor: pointer; touch-action: none; transition: opacity .25s; }
+  #si[hidden] { display: none; }
+</style>
+<canvas id="si" hidden aria-hidden="true"></canvas>
+<script>
+(() => {
+  const cv = document.getElementById("si");
+  let seen = false;
+  try { seen = sessionStorage.getItem("si-seen"); } catch {}
+  const g = cv.getContext && cv.getContext("2d");
+  // Skip for shared links, repeat loads in the same tab, and reduced motion.
+  if (seen || location.hash || !g || matchMedia("(prefers-reduced-motion: reduce)").matches) return cv.remove();
+  try { sessionStorage.setItem("si-seen", "1"); } catch {}
+  cv.hidden = false;
+
+  const TAU = Math.PI * 2, CYAN = "69,237,234", LIME = "191,255,84", ICE = "226,250,255";
+  const clamp = (v) => Math.max(0, Math.min(1, v));
+  const span = (t, a, b) => clamp((t - a) / (b - a));
+  const ease = (x) => x * x * (3 - 2 * x);
+  const out = (x) => 1 - Math.pow(1 - x, 3);
+  const mix = (a, b, k) => a + (b - a) * k;
+  let seed = 7;
+  const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+
+  let W, H;
+  function size() {
+    const d = Math.min(devicePixelRatio || 1, 2);
+    W = innerWidth; H = innerHeight;
+    cv.width = W * d; cv.height = H * d;
+    g.setTransform(d, 0, 0, d, 0, 0);
+  }
+  size();
+  addEventListener("resize", size);
+
+  // Model: the shuttle's axis is z. Cork at z = -1.2, feather tips at z = 1.2.
+  const polar = (a, r, z) => [Math.cos(a) * r, Math.sin(a) * r, z];
+  const circle = (r, z) => Array.from({ length: 37 }, (_, i) => polar((i / 36) * TAU, r, z));
+  const feathers = Array.from({ length: 16 }, (_, i) => {
+    const a = (i / 16) * TAU;
+    const at = (s, side) => { // s: 0 at the base of the vane, 1 at its tip
+      const w = s < 0.65 ? ease(s / 0.65) : Math.sqrt(Math.max(0, 1 - Math.pow((s - 0.65) / 0.35, 2)));
+      return polar(a + side * w * 0.19, 0.48 + 0.6 * s, -0.22 + 1.42 * s);
+    };
+    const ss = [0, .1, .2, .32, .45, .57, .68, .78, .86, .92, .96, .99, 1];
+    return {
+      outline: ss.map((v) => at(v, -1)).concat(ss.slice().reverse().map((v) => at(v, 1))),
+      quill: [polar(a, 0.3, -0.64), at(0, 0), at(0.5, 0), at(0.98, 0)],
+      barbs: [.22, .36, .5, .64, .77].map((v) => [at(v + 0.13, -0.85), at(v, 0), at(v + 0.13, 0.85)]),
+      color: i % 4 === 0 ? LIME : i % 2 ? CYAN : "190,235,255",
+    };
+  });
+  const dome = [];
+  for (let i = 0; i <= 6; i++) {
+    const lat = (i / 6) * Math.PI / 2;
+    for (let j = 0; j < 24; j++) dome.push(polar((j / 24) * TAU, 0.33 * Math.cos(lat), -0.8 - 0.42 * Math.sin(lat)));
+  }
+  const corkPts = dome.concat(circle(0.33, -0.78));
+  const bandPts = circle(0.335, -0.78).concat(circle(0.335, -0.62));
+
+  const cloud = [];
+  const addCloud = (p, color) => {
+    const a = rand() * TAU, r = 2.5 + rand() * 3;
+    cloud.push({ to: p, from: [Math.cos(a) * r, Math.sin(a) * r, (rand() - 0.5) * 5], lag: rand() * 0.4, color });
+  };
+  feathers.forEach((f) => { f.outline.forEach((p) => addCloud(p, f.color)); f.barbs.forEach((b) => addCloud(b[1], ICE)); });
+  dome.forEach((p, i) => i % 2 && addCloud(p, ICE));
+  const stars = Array.from({ length: 130 }, () => ({ x: rand() * 2 - 1, y: rand() * 2 - 1, z: rand(), c: rand() < 0.2 ? LIME : CYAN }));
+
+  // The shuttle is drawn on its own layer so it can be blurred into a soft bloom.
+  const layer = document.createElement("canvas"), l = layer.getContext("2d");
+  const half = document.createElement("canvas"), soft = document.createElement("canvas");
+
+  const rgba = (c, a) => `rgba(${c},${clamp(a)})`;
+  const path = (c, pts, close) => {
+    c.beginPath();
+    let pen = false;
+    for (const p of pts) {
+      if (!p) { pen = false; continue; }
+      pen ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]);
+      pen = true;
+    }
+    if (close) c.closePath();
+  };
+  const stroke = (c, color, width, alpha) => { c.strokeStyle = rgba(color, alpha); c.lineWidth = width; c.stroke(); };
+  const glow = (x, y, r, color, a) => {
+    const f = g.createRadialGradient(x, y, 0, x, y, r);
+    f.addColorStop(0, rgba(color, a)); f.addColorStop(1, rgba(color, 0));
+    g.fillStyle = f; g.fillRect(x - r, y - r, r * 2, r * 2);
+  };
+  const hull = (pts) => {
+    const p = pts.filter(Boolean).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    const turns = (list) => list.reduce((h, q) => {
+      while (h.length > 1) {
+        const [o, a] = h.slice(-2);
+        if ((a[0] - o[0]) * (q[1] - o[1]) - (a[1] - o[1]) * (q[0] - o[0]) > 0) break;
+        h.pop();
+      }
+      h.push(q); return h;
+    }, []).slice(0, -1);
+    return turns(p).concat(turns(p.slice().reverse()));
+  };
+
+  function court(t, turn) {
+    const top = H * 0.64, show = span(t, 0.2, 1.1) * (1 - turn);
+    if (show <= 0) return;
+    const at = (x, z) => { const k = 1 / (1 + (1 - z) * 2.6); return [W / 2 + x * Math.max(W, 700) * 0.62 * k, top + (H - top) * 1.15 * k - (H - top) * 0.32]; };
+    const fadeDown = g.createLinearGradient(0, top, 0, H);
+    fadeDown.addColorStop(0, rgba(CYAN, 0.08 * show)); fadeDown.addColorStop(1, rgba(CYAN, 0.55 * show));
+    g.strokeStyle = fadeDown; g.lineWidth = 1.5;
+    g.beginPath();
+    const line = (a, b) => { const p = at(...a), q = at(...b); g.moveTo(p[0], p[1]); g.lineTo(q[0], q[1]); };
+    for (const x of [-1, -0.86, 0.86, 1]) line([x, 0], [x, 1]);
+    line([0, 0], [0, 0.36]); line([0, 0.64], [0, 1]);
+    for (const z of [0, 0.1, 0.36, 0.64, 0.9, 1]) line([-1, z], [1, z]);
+    g.stroke();
+    const k = (t * 0.55) % 1, p = at(-1, k), q = at(1, k);
+    g.beginPath(); g.moveTo(p[0], p[1]); g.lineTo(q[0], q[1]); stroke(g, LIME, 2, 0.35 * show * (1 - k));
+  }
+
+  function draw(t) {
+    const cx = W / 2, cy = H * 0.39;
+    const turn = ease(span(t, 2.45, 3.25));      // rotate to face the viewer
+    const fly = Math.pow(span(t, 3.0, 4.3), 2);  // dive into the shuttle
+    const py = mix(cy, H / 2, turn);
+    const S = Math.min(W * 0.29, H * 0.2, 185);
+    const d = cv.width / W;
+    if (layer.width !== cv.width || layer.height !== cv.height) {
+      layer.width = cv.width; layer.height = cv.height;
+      half.width = cv.width >> 2; half.height = cv.height >> 2;
+      soft.width = cv.width >> 4; soft.height = cv.height >> 4;
+    }
+    l.setTransform(d, 0, 0, d, 0, 0); l.clearRect(0, 0, W, H); l.lineJoin = l.lineCap = "round";
+
+    g.globalCompositeOperation = "source-over";
+    const sky = g.createRadialGradient(cx, py, 0, cx, py, Math.max(W, H) * 0.75);
+    sky.addColorStop(0, "#0b3344"); sky.addColorStop(0.45, "#061a29"); sky.addColorStop(1, "#01060c");
+    g.fillStyle = sky; g.fillRect(0, 0, W, H);
+    g.globalCompositeOperation = "lighter";
+    glow(cx - S * 0.9, py + S * 0.7, S * 2.2, CYAN, 0.12);
+    glow(cx + S * 0.9, py - S * 0.6, S * 2.2, LIME, 0.06);
+    court(t, turn);
+    for (const s of stars) {
+      const z = 1 - ((s.z + t * 0.05 + fly * 1.4) % 1), k = 0.5 / (z + 0.08);
+      const x = cx + s.x * W * 0.5 * k, y = py + s.y * H * 0.5 * k, tail = 0.002 + fly * 0.24;
+      g.beginPath(); g.moveTo(x, y); g.lineTo(x + (x - cx) * tail, y + (y - py) * tail);
+      stroke(g, s.c, 0.8 + (1 - z), (1 - z) * 0.65 * span(t, 0, 0.5));
+    }
+
+    let ax = mix(0.76, 0, turn), ay = mix(-0.55, 0, turn), az = mix(0.34, 1, turn);
+    const al = Math.hypot(ax, ay, az); ax /= al; ay /= al; az /= al;
+    let ux = az, uz = -ax; const ul = Math.hypot(ux, uz); ux /= ul; uz /= ul;
+    const vx = ay * uz, vy = az * ux - ax * uz, vz = -ay * ux;
+    const spin = t * 0.75, cs = Math.cos(spin), sn = Math.sin(spin);
+    const D = mix(6, 0.35, fly), F = S * 6, lean = S * (1 - turn);
+    const bob = Math.sin(t * 2.4) * 0.045 * (1 - turn);
+    const project = (p) => {
+      const x = p[0] * cs - p[1] * sn, y = p[0] * sn + p[1] * cs, z = p[2];
+      const X = ux * x + vx * y + ax * z, Y = vy * y + ay * z + bob, Z = uz * x + vz * y + az * z;
+      const near = D - Z;
+      return near < 0.12 ? null : [cx - lean * 0.24 + (X * F) / near, py + lean * 0.14 + (Y * F) / near, Z];
+    };
+    const made = ease(span(t, 0.9, 1.55)), fade = 1 - span(t, 3.95, 4.35), vis = made * fade;
+
+    // Light trail streaming behind the feathers.
+    const trail = vis * (1 - turn) * span(t, 1.25, 1.8);
+    for (let i = 0; i < 7 && trail > 0; i++) {
+      const a = i * 2.4, r = 0.25 + (i % 3) * 0.28, flow = (t * 0.9 + i * 0.17) % 1;
+      const p = project(polar(a, r, 0.7 + flow * 0.8)), q = project(polar(a, r * 1.15, 2 + flow * 1.6));
+      if (!p || !q) continue;
+      const f = l.createLinearGradient(p[0], p[1], q[0], q[1]);
+      f.addColorStop(0, rgba(i % 3 ? CYAN : LIME, 0.55 * trail * (1 - flow))); f.addColorStop(1, rgba(CYAN, 0));
+      l.strokeStyle = f; l.lineWidth = 2; l.beginPath(); l.moveTo(p[0], p[1]); l.lineTo(q[0], q[1]); l.stroke();
+    }
+
+    // Particles gather, then melt into the solid shuttle.
+    if (made < 1) for (const q of cloud) {
+      const k = out(span(t - q.lag, 0.05, 1.05)), swirl = (1 - k) * 2.2;
+      const x = mix(q.from[0], q.to[0], k), y = mix(q.from[1], q.to[1], k);
+      const p = project([x * Math.cos(swirl) - y * Math.sin(swirl), x * Math.sin(swirl) + y * Math.cos(swirl), mix(q.from[2], q.to[2], k)]);
+      if (p) { l.fillStyle = rgba(q.color, (1 - made) * span(t, 0, 0.3)); l.fillRect(p[0] - 1, p[1] - 1, 2.2, 2.2); }
+    }
+
+    // Solid parts, painted from the farthest to the nearest.
+    const parts = vis <= 0 ? [] : feathers.map((f) => {
+      const o = f.outline.map(project), q = f.quill.map(project);
+      return { z: q[2] ? q[2][2] : 9, paint: () => {
+        const near = clamp(((q[2] ? q[2][2] : 1) + 1) / 2), light = mix(0.45, 1, near) * vis;
+        if (o.every(Boolean) && q[1] && q[3]) {
+          const fill = l.createLinearGradient(q[1][0], q[1][1], q[3][0], q[3][1]);
+          fill.addColorStop(0, rgba(f.color, 0.06 * light));
+          fill.addColorStop(0.6, rgba(f.color, 0.24 * light));
+          fill.addColorStop(1, rgba(f.color, 0.62 * light));
+          path(l, o, true); l.fillStyle = fill; l.fill();
+        }
+        path(l, o, true); stroke(l, f.color, 1, 0.85 * light);
+        for (const b of f.barbs) { path(l, b.map(project)); stroke(l, ICE, 0.6, 0.22 * light); }
+        path(l, q); stroke(l, ICE, mix(0.8, 1.6, near), 0.85 * light);
+      } };
+    });
+    if (vis > 0) parts.push({ z: (project([0, 0, -0.95]) || [0, 0, 9])[2], paint: () => {
+      const shape = hull(corkPts.map(project)), c = project([0, 0, -0.95]);
+      if (!c || shape.length < 3) return;
+      const r = (S * 0.42 * 6) / Math.max(1, D);
+      const gloss = l.createRadialGradient(c[0] - r * 0.3, c[1] - r * 0.35, r * 0.05, c[0], c[1], r * 1.2);
+      gloss.addColorStop(0, rgba("240,252,255", vis)); gloss.addColorStop(0.45, rgba("128,190,214", vis)); gloss.addColorStop(1, rgba("13,62,92", vis));
+      path(l, shape, true); l.fillStyle = gloss; l.fill(); stroke(l, ICE, 1, 0.6 * vis);
+      path(l, hull(bandPts.map(project)), true); l.fillStyle = rgba("5,27,45", 0.92 * vis); l.fill();
+      for (const [z, width] of [[-0.74, 4], [-0.64, 1.5]]) {
+        const mid = (project([0, 0, z]) || c)[2];
+        path(l, circle(0.34, z).map(project).map((p) => (p && p[2] >= mid - 0.02 ? p : null)));
+        stroke(l, LIME, width, vis);
+      }
+    } });
+    if (vis > 0) for (const [r, z, color] of [[0.43, -0.4, ICE], [0.52, -0.2, CYAN]]) {
+      parts.push({ z: (project([0, 0, z]) || [0, 0, 9])[2], paint: () => { path(l, circle(r, z).map(project)); stroke(l, color, 1.2, 0.8 * vis); } });
+    }
+    parts.sort((a, b) => a.z - b.z).forEach((p) => p.paint());
+
+    // Floor reflection, the shuttle itself, then bloom.
+    const floor = (1 - turn) * vis;
+    g.save(); g.setTransform(1, 0, 0, 1, 0, 0);
+    if (floor > 0) {
+      g.globalAlpha = 0.06 * floor;
+      g.translate(0, H * 0.7 * d * 2); g.scale(1, -1); g.drawImage(layer, 0, 0); g.setTransform(1, 0, 0, 1, 0, 0);
+    }
+    g.globalCompositeOperation = "source-over"; g.globalAlpha = 1; g.drawImage(layer, 0, 0);
+    for (const [c, src] of [[half, layer], [soft, half]]) {
+      const x = c.getContext("2d");
+      x.clearRect(0, 0, c.width, c.height); x.drawImage(src, 0, 0, c.width, c.height);
+    }
+    g.globalCompositeOperation = "lighter";
+    g.globalAlpha = 0.28; g.drawImage(half, 0, 0, cv.width, cv.height);
+    g.globalAlpha = 0.42; g.drawImage(soft, 0, 0, cv.width, cv.height);
+    g.restore();
+
+    // Flash and shockwave when the shuttle locks into shape.
+    const flash = span(t, 1.15, 1.35) * (1 - span(t, 1.35, 1.9));
+    glow(cx, py, S * 2.4, ICE, 0.32 * flash);
+    const wave = span(t, 1.3, 2.1);
+    if (wave > 0 && wave < 1) {
+      g.beginPath(); g.arc(cx, py, S * (0.5 + 2.6 * out(wave)), 0, TAU); stroke(g, LIME, 2.5 * (1 - wave), 1 - wave);
+    }
+    // Fine instrument dial around the shuttle.
+    const hud = span(t, 1.3, 1.9) * (1 - span(t, 2.6, 3.1));
+    if (hud > 0) {
+      g.beginPath();
+      for (let i = 0; i < 72; i++) {
+        const a = (i / 72) * TAU + t * 0.12, r = S * 1.6, len = i % 6 ? 3 : 8;
+        g.moveTo(cx + Math.cos(a) * r, py + Math.sin(a) * r);
+        g.lineTo(cx + Math.cos(a) * (r + len), py + Math.sin(a) * (r + len));
+      }
+      stroke(g, CYAN, 1, 0.4 * hud);
+      for (const [from, color] of [[t * 0.9, CYAN], [t * 0.9 + Math.PI, LIME]]) {
+        g.beginPath(); g.arc(cx, py, S * 1.53, from, from + 0.9 * hud); stroke(g, color, 2, 0.8 * hud);
+      }
+    }
+
+    // Brand name, letter by letter, with a light sweep.
+    const gone = 1 - span(t, 2.65, 3.05);
+    if (gone > 0) {
+      const word = "SHUTTLERHUB", fs = Math.min(50, W * 0.088), gap = fs * 0.07;
+      g.globalCompositeOperation = "source-over";
+      g.font = `italic 900 ${fs}px system-ui, -apple-system, sans-serif`;
+      g.textBaseline = "middle"; g.textAlign = "left";
+      const widths = [...word].map((c) => g.measureText(c).width);
+      const total = widths.reduce((a, b) => a + b, 0) + gap * (word.length - 1);
+      let x = cx - total / 2;
+      const y = Math.min(H * 0.76, cy + S * 2.2), sweep = cx - total + total * 2 * span(t, 1.9, 2.65);
+      const shine = (base) => {
+        const f = g.createLinearGradient(sweep - 60, y - 30, sweep + 60, y + 30);
+        f.addColorStop(0, rgba(base, 1)); f.addColorStop(0.5, "#fff"); f.addColorStop(1, rgba(base, 1));
+        return f;
+      };
+      const white = shine("214,240,250"), green = shine(LIME);
+      [...word].forEach((c, i) => {
+        const k = out(span(t, 1.15 + i * 0.05, 1.55 + i * 0.05));
+        g.globalAlpha = k * gone; g.shadowColor = rgba(i > 7 ? LIME : CYAN, 0.8); g.shadowBlur = 18;
+        g.fillStyle = i > 7 ? green : white;
+        g.fillText(c, x, y + (1 - k) * 24);
+        x += widths[i] + gap;
+      });
+      g.shadowBlur = 0; g.globalAlpha = 1;
+      const sub = span(t, 1.8, 2.25) * gone, small = Math.max(10, fs * 0.25);
+      g.textAlign = "center"; g.font = `600 ${small}px system-ui, sans-serif`;
+      g.fillStyle = rgba(CYAN, sub);
+      g.fillText("L I V E   B A D M I N T O N   S C O R E S", cx, y + fs * 0.95);
+      const bar = total * 0.6, by = y + fs * 1.5;
+      g.fillStyle = rgba(ICE, 0.14 * sub); g.fillRect(cx - bar / 2, by, bar, 2);
+      g.fillStyle = rgba(LIME, sub); g.fillRect(cx - bar / 2, by, bar * ease(span(t, 1.8, 2.7)), 2);
+    }
+
+    // Open the homepage from the middle of the shuttle.
+    const open = span(t, 3.45, 4.35);
+    if (open > 0) {
+      const r = Math.pow(open, 2.4) * Math.hypot(W, H) * 0.62 + open * 6;
+      g.globalCompositeOperation = "destination-out";
+      const hole = g.createRadialGradient(cx, py, 0, cx, py, r);
+      hole.addColorStop(0, "#000"); hole.addColorStop(0.86, "#000"); hole.addColorStop(1, "transparent");
+      g.fillStyle = hole; g.beginPath(); g.arc(cx, py, r, 0, TAU); g.fill();
+      g.globalCompositeOperation = "lighter";
+      for (const [k, color, width] of [[0.97, LIME, 2], [1, CYAN, 5], [1.04, ICE, 1]]) {
+        g.beginPath(); g.arc(cx, py, r * k, 0, TAU); stroke(g, color, width, 1 - open * open);
+      }
+    }
+  }
+
+  let start, over = false;
+  const done = () => { over = true; removeEventListener("resize", size); cv.remove(); };
+  cv.onclick = () => { cv.style.opacity = 0; setTimeout(done, 260); };
+  const frame = (now) => {
+    if (over) return;
+    start ??= now;
+    const t = (now - start) / 1000;
+    if (t >= 4.4) return done();
+    try { draw(t); } catch (e) { console.warn(e); return done(); }
+    requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+})();
+</script>
+<!-- end ShuttlerHub opener -->
     <header>
       <div class="bar">
         <a class="brand" href="#home"
