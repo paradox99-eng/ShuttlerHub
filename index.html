@@ -1,7 +1,9 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
   <head>
     <meta charset="utf-8" />
+    <script>try { if (localStorage.getItem("shuttlerhub-theme") === "light") document.documentElement.dataset.theme = "light"; } catch {}</script>
+    <link rel="preload" as="font" href="/inter-700.woff" type="font/woff" crossorigin />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>ShuttlerHub — Live badminton scores</title>
     <meta name="description" content="Follow live badminton scores on ShuttlerHub. Check singles and doubles results, explore tournament brackets, and compare player rankings and match stats." />
@@ -97,26 +99,41 @@
           </button>
         </nav>
         <div class="header-actions">
-          <button
-            id="theme"
-            aria-label="Toggle dark mode"
-            title="Toggle dark mode"
-          >
-            ◑︎
+          <button id="pauseMotion" type="button" aria-pressed="false" aria-label="Pause animations">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path class="pause-icon" d="M8 5v14M16 5v14"/><path class="play-icon" d="M6 4l13 8-13 8z"/></svg>
+            <span>Pause</span>
+          </button>
+          <button type="button" id="theme" aria-label="Toggle dark mode" title="Toggle dark mode">
+            <svg aria-hidden="true" viewBox="0 0 24 24">
+              <g class="sun"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4L19 5"/></g>
+              <path class="moon" d="M21 14a9 9 0 0 1-11-11 9 9 0 1 0 11 11z"/>
+            </svg>
           </button>
         </div>
       </div>
     </header>
     <main>
       <section id="overview" data-page="home">
-        <section class="hero">
-          <div class="stage" data-scene="shuttle" aria-hidden="true"></div>
-          <img class="flight" src="flight.svg" alt="" />
-          <p>Live badminton scores</p>
-          <h1 id="featuredTitle">Who's playing now?</h1>
+        <section id="sequence" aria-labelledby="featuredTitle">
+          <div class="hero">
+            <div class="stage" data-scene="rally" aria-hidden="true"></div>
+            <img class="flight" src="flight.svg" alt="" />
+            <div class="intro">
+              <p><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 8a6 6 0 0 0 0 8m8-8a6 6 0 0 1 0 8M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/></svg>Live badminton scores</p>
+              <h1 id="featuredTitle">Who's <br/>playing <em>now?</em></h1>
+              <div class="hero-actions">
+                <button id="skipScores" type="button">Skip to scores <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 4v16m-7-7 7 7 7-7"/></svg></button>
+                <span class="scroll-hint" aria-hidden="true"><svg viewBox="0 0 22 30"><rect x="3" y="2" width="16" height="26" rx="8"/><path d="M11 8v5"/></svg>Scroll to play</span>
+              </div>
+            </div>
+            <div id="scoreStrip" role="region" aria-label="Featured score">
+              <span>Loading scores…</span>
+            </div>
+          </div>
         </section>
-        <div class="columns">
-          <section aria-labelledby="featuredTitle">
+        <div class="columns" id="scores" tabindex="-1">
+          <section aria-labelledby="boardTitle">
+            <h2 id="boardTitle">Live scoreboard</h2>
             <div id="featured" class="skeleton"></div>
             <div class="match-links">
               <button id="more" class="quiet" data-view="matches">All live matches</button>
@@ -160,6 +177,16 @@
           <a id="saveResult" download="ShuttlerHub-result.png">Download PNG</a>
         </div>
         <p id="imageHint" role="status"></p>
+      </dialog>
+      <dialog id="matchEditor" aria-labelledby="editTitle">
+        <form id="detailsForm">
+          <h2 id="editTitle">Edit match</h2>
+          <label>Match name<input id="editName" required maxlength="100" pattern=".*\S.*" /></label>
+          <label>Date<input id="editDate" type="date" /></label>
+          <label>Venue<input id="editVenue" maxlength="120" /></label>
+          <p>Players, points and game format stay unchanged.</p>
+          <div class="actions"><button>Save changes</button><button type="button" id="cancelEdit">Cancel</button></div>
+        </form>
       </dialog>
       <dialog id="renameDialog" aria-labelledby="renameTitle">
         <form id="renameForm">
@@ -258,6 +285,9 @@
             <div class="roster-box">
               <small>REGISTERED PLAYERS</small>
               <div id="roster"></div>
+              <details id="archive"><summary>Archived players and matches</summary>
+                <div id="restoreList"></div>
+              </details>
             </div>
           </section>
           <section class="panel" data-page="create">
@@ -360,6 +390,7 @@
           <p>Try a shorter name or clear your search.</p>
         </div>
         <div id="history" class="grid"></div>
+        <button id="moreResults" type="button" class="quiet" hidden>Show more results</button>
       </section>
       <section hidden data-page="player">
         <button class="quiet" data-view="rankings">All rankings</button>
@@ -374,6 +405,7 @@
           <button id="thisWeek" aria-pressed="false">This week</button>
         </div>
         <p id="weekLabel" hidden></p>
+        <div id="medals" aria-label="Top players" role="group" hidden></div>
         <div id="rankings"></div>
       </section>
       <section hidden data-page="tournaments">

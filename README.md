@@ -2,13 +2,22 @@
 
 A mobile badminton scoreboard in HTML, CSS and JavaScript. Spectators see published matches, results, knockout cups and rankings. Supabase email OTP and database policies restrict management to admins.
 
-## Club update
+## Step 1 · Security and data
 
-Before deploying this build on the existing ShuttlerHub project, run only
-`database/ShuttlerHub-match-details.sql` in Supabase SQL Editor. It adds optional
-date and venue columns to matches and tournaments. Existing policies stay in
-place. The other SQL files document earlier upgrades and are not a bootstrap
-schema. No migration is required for the mock tests.
+**Read [database/README.md](database/README.md) before deployment.** This client
+requires the player-ID migration. Never run the baseline schema on an existing
+project. No live credentials, SQL or migration are needed for mock testing.
+
+- `data.js` pages by primary key, with at most 250 records per request. It
+  handles smaller server limits and discards outdated loads. The browser
+  retrieves all visible history on refresh and sorts it by creation time.
+- `standings.js` groups public wins and opponents by ID. `history.js` searches
+  the whole result set and renders cards in batches of 24. `cups.js` advances
+  player IDs. The court order of doubles partners is preserved.
+- Standalone deletion now archives instead of erasing the record. Archived
+  matches no longer appear in rankings, results or shared links.
+
+## Club features
 
 - Enter a date and optional venue in Create or Cups. New cup fixtures inherit
   the cup values. Older results use their creation date in India time if no
@@ -17,8 +26,8 @@ schema. No migration is required for the mock tests.
   standalone 0–0 match with the same teams, best-of, visibility, venue and
   opening lineup. It uses today's club date and leaves the original untouched.
 - Select a player name in Rankings or Top players for up to five recent public
-  finishes. Results are ordered by match date, then creation time. A name change
-  also changes that player's profile link. Select a result to open its score.
+  finishes. Results are ordered by match date, then creation time. New profile links use stable IDs.
+  Old name links resolve while the name still uniquely identifies a player. Select a result to open its score.
 - Rankings offers All time and This week. Weeks run Monday through Sunday in
   Asia/Kolkata. Public wins rank first, then win rate and player name. Both
   doubles partners receive credit. The homepage keeps all-time standings.
@@ -31,7 +40,7 @@ schema. No migration is required for the mock tests.
 
 ## Local setup
 
-Use Node 22 or later. Run `npm ci`, `npm test`, then `npm run build`. Serve the built directory with `python -m http.server 8000 --directory dist`. The built app uses the live backend. Avoid changing real scores during testing.
+Use Node 22 or later. Run `npm ci`, `npm test`, then `npm run build`. Serve the built directory with `python -m http.server 8000 --directory dist`. The built app normally connects to the live backend. Use the intercepted browser checks below for testing.
 
 ## Browser checks
 
@@ -41,6 +50,41 @@ Install Python Playwright and Chromium with `python -m pip install playwright` a
 
 Vercel runs the scoring tests and publishes only dist. The service worker provides an offline message. Scoring requires connectivity. Interval timers are stored on the admin's device. Updates use Supabase Realtime with a 15-second polling fallback. Admins can choose the opening server and doubles receiver before scoring.
 
-## Motion
+## Step 2 · Home
 
-Run `python tests/motion.py` after building to check the 3D scenes and animated 2D fallback. The test uses Playwright with software WebGL and the same mock data. The homepage cycles through Shuttle, Smash and Court automatically every 10 seconds while visible. Drag to rotate. The system reduced-motion preference limits decorative transitions and uses the lighter 2D rotation. Data saver, missing WebGL 2 and graphics context loss use animated 2D scenes. The app renders one visible scene at a time and keeps the scoring logic independent of the renderer.
+The score strip uses the same match state as the original scoreboard. Scroll
+through the rally or use Skip to scores. Pause is saved locally. System reduced
+motion overrides the saved preference. Admin sessions skip the extended scroll.
+The Three.js arena waits for the first score or empty state. A canvas fallback
+handles data saver, reduced motion at startup, missing WebGL 2 or context loss.
+The app uses locally served Inter with its license in Inter-OFL.txt.
+No new database changes in Step 2.
+
+Run `python tests/motion.py` after building to check the WebGL rally, score
+access, pause, reduced motion, fallback and existing secondary scenes with
+mock data. Software WebGL checks are functional tests, not hardware benchmarks.
+
+## Step 3 — Live and Admin
+
+Spectator scoreboards animate new points with a CSS 3D shuttle. Match point
+highlights the leading side. Pause and reduced motion suppress the flight
+and confetti. Admin scoring stays lightweight.
+
+Admins can correct a standalone match's title, date and venue. Participants,
+scoring rules and cup fixtures stay fixed. Archiving preserves history.
+Restored matches stay private until published again. This step uses the
+Step 1 schema without additional SQL.
+
+After npm test and npm run build, run `python tests/admin-browser.py` to
+check editing and recovery against tests/mock.js.
+
+## Step 4 — Cups, results and rankings
+
+The bracket in honours.js uses the same player IDs and matchState as the
+scoreboard. Desktop rounds connect from left to right. Phones stack matches
+in round order. Each completed game has its own score. The top three podium
+links follow the selected standings period and lead to player history.
+No additional SQL or packages are required for this step.
+
+Run npm test and npm run build, then run tests/browser.py, tests/club-browser.py,
+tests/admin-browser.py and tests/motion.py with Python and Playwright.

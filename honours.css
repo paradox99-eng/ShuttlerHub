@@ -1,0 +1,50 @@
+#medals:not([hidden]){
+  display:flex;align-items:end;justify-content:center;gap:clamp(8px,2vw,32px);
+  text-align:center;margin:22px 0;padding:30px 14px 18px;border:1px solid var(--line);
+  border-radius:20px;background:radial-gradient(ellipse at bottom,#36c7ce1c,transparent 74%),var(--glass)
+}
+#medals a{--tone:#bcfa48;min-width:0;flex:1;max-width:220px;color:var(--ink);text-decoration:none;overflow-wrap:anywhere}
+#medals a:nth-child(2){order:-1;--tone:#6deaff}
+#medals a:nth-child(3){--tone:#ffb66d}
+#medals small{display:block;color:var(--muted);margin:5px 0 22px}
+#medals b{
+  display:grid;place-items:center;position:relative;height:106px;font-size:40px;
+  border-radius:3px 3px 9px 9px;color:var(--tone);border:1px solid var(--tone);
+  background:linear-gradient(color-mix(in srgb,var(--tone) 26%,#091322),#091322);
+  box-shadow:0 5px 22px color-mix(in srgb,var(--tone) 13%, transparent)
+}
+#medals b:before{content:"";position:absolute;inset:-13px -1px auto;height:13px;background:var(--tone);clip-path:polygon(8% 0,92% 0,100% 100%,0 100%)}
+#medals a:nth-child(2) b{height:76px}
+#medals a:nth-child(3) b{height:56px}
+#medals a:hover strong{text-decoration:underline}
+.draw-tree{display:grid;grid-template-columns:repeat(var(--rounds),minmax(233px,1fr));grid-auto-rows:1fr;column-gap:44px;overflow-x:auto;padding:12px 4px}
+.branch{position:relative;display:flex;align-items:center;padding:10px 0;--path:var(--line)}
+.advanced{--path:var(--accent)}
+.branch:is(.upper,.lower):after{content:"";position:absolute;left:100%;width:22px;height:50%;border:solid var(--path);border-width:2px 2px 0 0;top:50%;border-radius:0 9px 0 0}
+.branch.lower:after{top:0;border-width:0 2px 2px 0;border-radius:0 0 9px 0}
+.branch.advanced:after{filter:drop-shadow(0 0 4px #46ecf477)}
+.draw-tree .bracket-slot{width:100%;border:1px solid var(--line);background:var(--card)}
+.draw-tree .bracket-slot:before{display:none}
+.branch.fed .bracket-slot:after{content:"";position:absolute;right:100%;top:50%;height:2px;width:23px;background:var(--accent)}
+.draw-tree .final-slot{border-color:var(--accent);box-shadow:inset 0 0 36px #3dc4db15;background:linear-gradient(135deg,#32e1f514,transparent),var(--card)}
+.draw-tree small,.draw-team{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.draw-tree small{color:var(--muted);padding-bottom:8px;letter-spacing:.02em}
+.draw-team{font-weight:700;border-bottom:1px solid var(--line);padding:10px 0}
+.draw-team strong{font-size:21px;white-space:pre;font-variant-numeric:tabular-nums}
+.draw-team.victor,.draw-tree b{color:var(--accent)}
+.draw-tree b{margin-top:12px}
+.draw-tree button{width:100%;background:var(--soft);color:var(--ink);border:1px solid var(--line)}
+.draw-tree button:hover,.draw-tree .final-slot button{background:var(--lime);color:#091322}
+@media(prefers-reduced-motion:no-preference){
+  html:not([data-still]) body:not(.managing) #medals b{animation:rise-rank .65s ease-out both;transform-origin:bottom}
+  html:not([data-still]) body:not(.managing) .advanced:after{animation:beam 3s ease-in-out infinite}
+}
+@keyframes rise-rank{from{opacity:0;transform:scaleY(.35)}}
+@keyframes beam{50%{filter:drop-shadow(0 0 6px #46ecf4);opacity:.68}}
+@media(max-width:700px){
+  #medals{font-size:14px}
+  #cups article{padding:14px}
+  .draw-tree{display:block}
+  .branch:is(.upper,.lower):after{inset:auto auto -10px 50%;height:20px;border:0;width:2px;background:var(--path)}
+  .branch .bracket-slot:after{display:none}
+}

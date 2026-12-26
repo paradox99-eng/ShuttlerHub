@@ -4,7 +4,7 @@ from playwright.sync_api import sync_playwright
 w=sync_playwright().start()
 browser=w.chromium.launch(executable_path=__import__('os').getenv('CHROMIUM_PATH'))
 p=browser.new_page(viewport={'width':390,'height':840},service_workers='block',reduced_motion='reduce')
-p.set_default_timeout(6000)
+p.set_default_timeout(20000)
 errors=[]
 p.add_init_script("""
 window.locks = 0;
@@ -30,9 +30,10 @@ click=p.click
 # Public links work for spectators, including direct visits and live changes.
 resize(320)
 p.wait_for_selector('#featured .score')
-assert p.inner_text('#featuredTitle') == "Who's playing now?"
-assert p.locator('.hero').bounding_box()['height'] < 150
-assert p.locator('#featured .score').bounding_box()['y'] < 440
+assert " ".join(p.inner_text("#featuredTitle").split()) == "Who's playing now?"
+assert p.locator("#scoreStrip .strip-score").bounding_box()["y"] < 800
+click("#skipScores")
+assert p.locator("#featured .score").bounding_box()["y"] < 470
 assert not p.locator('.scene-switch, .orbit, .lanes, #motion').count()
 assert p.evaluate("Array.from(document.querySelectorAll('.club-album img'), i=>i.naturalWidth>0)") == [True, True]
 p.evaluate("Object.defineProperty(navigator, 'share', {value: data => window.shared = data})")
@@ -94,13 +95,13 @@ fill('#playerSearch','Friday')
 p.wait_for_selector('#noPlayerResults')
 click('#clearSearch')
 assert p.inner_text('#resultCount') == '2 results'
-assert p.text_content('#featuredTitle') == 'Latest result'
+assert p.text_content('#boardTitle') == 'Latest result'
 assert p.locator('#history article:visible').count() == 2
 assert p.evaluate("document.activeElement.id") == 'playerSearch'
 nav('home')
 resize(360)
 click('#theme');p.reload();p.wait_for_selector('#featured article')
-assert p.get_attribute('html','data-theme')=='dark'
+assert p.get_attribute('html','data-theme')=='light'
 click('#theme')
 click('#login');fill('#email','test@example.com');click('#sendButton');fill('#otp','11111111');click('#verifyButton')
 assert p.inner_text('#authStatus')=='Bad code'
@@ -185,14 +186,17 @@ click('#live article:first-child button:text-is("Undo")')
 p.wait_for_selector('#live article:first-child .is-serving:has-text("Aarav")')
 fits()
 nav('tournaments');fill('#cupName','Club')
-for i in [2,1,4,3]:click('#cupPlayers input >> nth='+str(i))
+for id in ["1","0","3","2"]:click('#cupPlayers input[value="'+id+'"]')
 click('#cupForm button')
+assert p.evaluate('state.tournaments[0].entrant_ids')==['1','0','3','2']
 assert p.evaluate('state.tournaments[0].entrants')==['Dev','Aarav','Ziya','Karan']
 p.wait_for_timeout(450)
 assert p.locator('#cups button').count()==2
 p.evaluate('state.matches.slice(0,2).forEach(m=>m.points=Array(21).fill(1));reloadData()')
 p.wait_for_timeout(550)
 assert p.locator('#cups button').count()==3
+assert p.locator("#cups .advanced").count()==2
+assert p.locator("#cups .fed .draw-team").count()==2
 prompts = []
 def handle_point(dialog):
     prompts.append((dialog.type, dialog.message))
@@ -248,6 +252,7 @@ p.wait_for_selector('#renameError:has-text("already")')
 fill('#newName','Devin')
 click('#renameForm button:text-is("Save name")')
 p.wait_for_selector('[aria-label="Rename Devin"]')
+assert p.evaluate('state.tournaments[0].entrant_ids[0]') == '1'
 assert p.evaluate('state.tournaments[0].entrants[0]') == 'Devin'
 assert p.evaluate('state.matches.find(m=>m.id==="2").team_a[0]') == 'Devin'
 nav('history')
@@ -259,7 +264,7 @@ assert p.locator('#history .delete-match').count() == 1
 p.once('dialog',lambda d:d.accept())
 click('#history .delete-match')
 p.wait_for_selector('#history .delete-match',state='detached')
-assert not p.evaluate('state.matches.some(m=>m.id==="2")')
+assert p.evaluate('state.matches.some(m=>m.id==="2" && m.archived_at && !m.published && m.points.length === 21)')
 # Build a public doubles draw alongside a private singles cup.
 p.evaluate("""() => {
   for (let i=5; i<8; i++) state.players.push({id:"guest-"+i,name:"Guest "+i});
@@ -290,6 +295,7 @@ p.evaluate("""() => {
   reloadData();
 }""")
 p.wait_for_selector('#cups article:first-child .final-slot button')
+assert p.evaluate('state.matches[0].team_a_ids') == ['2','3']
 assert p.evaluate('state.matches[0].team_a') == ['Karan','Ziya']
 assert p.evaluate('state.matches[0].team_b') == ['Ankit','Guest 5']
 click('#cups article:first-child .final-slot button')

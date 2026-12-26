@@ -1,3 +1,4 @@
+-- Baseline before the ID migration. NEVER run on the existing project.
 -- ShuttlerHub schema and access policies for an empty Supabase project.
 -- Run once as postgres. Configure the admin email in a private copy only.
 -- The default NULL comparison denies all app admin access.
@@ -133,6 +134,82 @@ create policy tournament_admin on public.tournaments
   for all to authenticated
   using ((select private.is_admin()))
   with check ((select private.is_admin()));
+
+
+-- Doubles entrants are consecutive pairs in seed order. Keep the flat
+-- names array so player renames continue to update every bracket.
+create function private.valid_doubles_draw(names text[])
+returns boolean language sql immutable security invoker set search_path = ''
+as $$
+  select array_ndims(names) = 1 and cardinality(names) in (8,16,32)
+    and cardinality(names) = (
+      select count(distinct lower(btrim(player)))
+      from unnest(names) as player where btrim(player) <> ''
+    );
+$$;
+
+alter table public.tournaments
+  add column format text not null default 'singles',
+  drop constraint tournaments_entrants_check,
+  add constraint tournaments_draw_check check (
+    (format = 'singles' and cardinality(entrants) in (4,8,16))
+    or (format = 'doubles' and private.valid_doubles_draw(entrants))
+  ),
+  add constraint tournaments_id_format_key unique (id, format);
+
+-- Older clients must never insert singles fixtures into a doubles bracket.
+alter table public.matches
+  drop constraint matches_tournament_id_fkey,
+  add constraint matches_tournament_id_fkey foreign key (tournament_id, format)
+    references public.tournaments(id, format);
+
+-- One-based slots within the serving or receiving pair, independent of names.
+-- Game one's serving side and player already live in first_server.
+alter table public.matches
+  add column first_receiver smallint not null default 1 check (first_receiver in (1,2)),
+  add column game2_server smallint not null default 1 check (game2_server in (1,2)),
+  add column game2_receiver smallint not null default 1 check (game2_receiver in (1,2)),
+  add column game3_server smallint not null default 1 check (game3_server in (1,2)),
+  add column game3_receiver smallint not null default 1 check (game3_receiver in (1,2));
+
+-- Store a roster slot so that renaming a player preserves the opening serve.
+alter table public.matches
+  add column first_server text not null default 'a1',
+  add constraint matches_first_server_valid check (
+    first_server in ('a1', 'b1') or
+    (format = 'doubles' and first_server in ('a2', 'b2'))
+  );
+
+-- Team and bracket arrays use roster names as keys. Keep them in sync
+-- in the same transaction and under the caller's existing admin policies.
+create function private.sync_player_name()
+returns trigger language plpgsql security invoker set search_path = ''
+as $$
+begin
+  update public.matches
+     set team_a = array_replace(team_a, old.name, new.name),
+         team_b = array_replace(team_b, old.name, new.name)
+   where old.name = any(team_a) or old.name = any(team_b);
+
+  update public.tournaments
+     set entrants = array_replace(entrants, old.name, new.name)
+   where old.name = any(entrants);
+  return new;
+end;
+$$;
+
+create trigger sync_player_name
+after update of name on public.players
+for each row when (old.name is distinct from new.name)
+execute function private.sync_player_name();
+
+
+alter table public.matches
+  add column if not exists match_date date,
+  add column if not exists venue text check (char_length(venue) <= 120);
+alter table public.tournaments
+  add column if not exists match_date date,
+  add column if not exists venue text check (char_length(venue) <= 120);
 
 alter publication supabase_realtime add table public.matches;
 commit;

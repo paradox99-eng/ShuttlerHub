@@ -1,9 +1,23 @@
+import { newRallies, flyPoint } from "./point.js";
 // One renderer follows the active view. Never wait for graphics to score a rally.
 const reduce = matchMedia("(prefers-reduced-motion: reduce)");
 const hero = document.querySelector(".hero [data-scene]");
-const scenes = ["shuttle", "smash", "court"];
-const sceneDuration = 10_000;
-let sceneTimer;
+const pause=document.getElementById("pauseMotion");
+const sequence=document.getElementById("sequence");
+const intro=sequence.querySelector(".intro");
+const skip=document.getElementById("skipScores");
+let paused=false, progress=0;
+try { paused=localStorage.getItem("rally-paused")==="yes"; } catch {}
+const still=()=>paused || reduce.matches;
+function applyMotion(){
+  document.documentElement.toggleAttribute("data-still",still());
+  if(still())document.querySelectorAll(".rally-lane,.announcement,.confetti").forEach(el=>el.remove());
+  pause.setAttribute("aria-pressed",String(still()));
+  pause.querySelector("span").textContent=still()?"Resume":"Pause";
+  pause.disabled=reduce.matches;
+  pause.setAttribute("aria-label",reduce.matches?"System reduced motion enabled":paused?"Resume animations":"Pause animations");
+}
+applyMotion();
 let canvas = document.createElement("canvas");
 canvas.setAttribute("aria-hidden", "true");
 let arena,
@@ -16,7 +30,7 @@ let arena,
 window.addEventListener(
   "deviceorientation",
   (event) => {
-    if (!reduce.matches && inView && !document.hidden && Number.isFinite(event.gamma))
+    if (!still() && inView && !document.hidden && Number.isFinite(event.gamma))
       arena?.orient(event.gamma);
   },
   { passive: true },
@@ -47,7 +61,7 @@ async function loadRenderer() {
 }
 
 async function activate(visible) {
-  clearTimeout(sceneTimer);
+
   const attempt = ++version;
   inView = visible;
   if (
@@ -73,19 +87,10 @@ async function activate(visible) {
     if (!renderer) throw Error("No rendering context");
     arena = renderer;
     if (canvas.parentElement !== host) host.append(canvas);
-    arena.show(host.dataset.scene, host.dataset.serve);
+    arena.show(host.dataset.scene, host.dataset.serve, still(),progress);
     host.classList.add("rendered");
-    if (host === hero) {
-      sceneTimer = setTimeout(() => {
-        if (current !== hero || !inView || document.hidden) return;
-        const index = scenes.indexOf(hero.dataset.scene);
-        hero.dataset.scene = scenes[(index + 1) % scenes.length];
-        signature = hero.dataset.scene + "|";
-        activate(true);
-        play(canvas, [{ opacity: 0.2 }, { opacity: 1 }], 360);
-      }, sceneDuration);
-    }
   } catch {
+    console.warn("Switching to canvas fallback");
     if (attempt === version) fallback();
   }
 }
@@ -96,7 +101,7 @@ function fallback() {
   current?.classList.remove("rendered");
   if (lightweight) {
     failed = true;
-    clearTimeout(sceneTimer);
+  
     return;
   }
   // A canvas bound to WebGL cannot subsequently get a 2D context.
@@ -114,7 +119,7 @@ export function syncScene() {
     : document.querySelector("[data-page]:not([hidden]) [data-scene]");
   const key = host?.dataset.scene + "|" + (host?.dataset.serve || "");
   if (host === current && signature === key) return;
-  clearTimeout(sceneTimer);
+
   ++version;
   observer?.disconnect();
   arena?.stop();
@@ -125,6 +130,7 @@ export function syncScene() {
     return;
   }
   current = host;
+  if(host===hero)updateScroll();
   signature = key;
   inView = false;
   if (observer) observer.observe(host);
@@ -141,18 +147,69 @@ function start() {
   if (window.requestIdleCallback) requestIdleCallback(init, { timeout: 1500 });
   else setTimeout(init, 250);
 }
-requestAnimationFrame(start);
+// The first score is more important than the renderer.
+const featured=document.getElementById("featured");
+const waitForScore=new MutationObserver(()=>{
+  if(!featured.firstElementChild)return;
+  waitForScore.disconnect();
+  requestAnimationFrame(start);
+});
+waitForScore.observe(featured,{childList:true});
+if(featured.firstElementChild)start();
+function updateScroll(){
+  if (!sequence.offsetHeight) return;
+  const travel=sequence.offsetHeight-hero.offsetHeight;
+  progress=travel>0 ? Math.max(0,Math.min(1,scrollY/travel)) : 0;
+  const fade=Math.max(0,1-progress*5);
+  sequence.style.setProperty("--copy",fade);
+  sequence.style.setProperty("--lift",(1-fade)*35+"px");
+  const rise=Math.max(0,Math.min(1,(progress-.85)/.15));
+  sequence.style.setProperty("--rise",(-rise*rise*(3-2*rise)*innerHeight*.27)+"px");
+  intro.inert=fade<.1;
+  if(current===hero) arena?.seek(progress);
+}
+function changeMotion(){
+  const delta=document.getElementById("scores").getBoundingClientRect().top;
+  applyMotion();
+  if(sequence.offsetHeight && delta<innerHeight)scrollBy(0,document.getElementById("scores").getBoundingClientRect().top-delta);
+  else if(current===hero)scrollTo(0,0);
+  updateScroll();
+  activate(inView);
+}
+pause.onclick=()=>{
+  paused=!paused;
+  try{localStorage.setItem("rally-paused",paused?"yes":"no")}catch{}
+  changeMotion();
+};
+reduce.addEventListener("change",changeMotion);
+window.addEventListener("scroll",updateScroll,{passive:true});
+window.addEventListener("resize",updateScroll);
+skip.onclick=()=>{
+  const scores=document.getElementById("scores");
+  scores.scrollIntoView({behavior:"instant",block:"start"});
+  scores.focus({preventScroll:true});
+};
+for(const card of document.querySelectorAll(".club-album figure,.club-board,#scores>section")){
+  card.onpointermove=e=>{
+    if(still() || e.pointerType!=="mouse" || document.body.classList.contains("managing"))return;
+    const rect=card.getBoundingClientRect();
+    card.style.setProperty("--yaw",((e.clientX-rect.left)/rect.width-.5)*4+"deg");
+    card.style.setProperty("--pitch",(.5-(e.clientY-rect.top)/rect.height)*4+"deg");
+  };
+  card.onpointerleave=()=>{card.style.removeProperty("--yaw");card.style.removeProperty("--pitch")};
+}
+updateScroll();
 window.addEventListener("pageshow", (event) => {
   if (event.persisted) activate(inView);
 });
 
 function play(node, frames, duration = 400) {
-  if (!reduce.matches && node?.animate)
+  if (!still() && node?.animate)
     node.animate(frames, { duration, easing: "cubic-bezier(.2,.78,.25,1)" });
 }
 document.addEventListener("pointerdown", (event) => {
   const b = event.target.closest(".point-button");
-  if (!b || reduce.matches) return;
+  if (!b || still()) return;
   const ripple = document.createElement("i");
   ripple.style.left = event.offsetX + "px";
   ripple.style.top = event.offsetY + "px";
@@ -185,7 +242,7 @@ function celebrate() {
   layer.className = "confetti";
   layer.setAttribute("aria-hidden", "true");
   host.append(layer);
-  for (let i = 0; i < 42; i++) {
+  for (let i = 0; i < (innerWidth<720 ? 16 : 42); i++) {
     const bit = document.createElement("i");
     bit.style.background = ["#c1fa52", "#45edea", "#ffd066", "#8da4ff"][i % 4];
     layer.append(bit);
@@ -213,7 +270,9 @@ function celebrate() {
 let prior = new Map(),
   ranks = new Map();
 export function scoreMotion(matches, score) {
-  const next = new Map(matches.map((m) => [String(m.id), score(m)]));
+  const next = new Map(matches.map(m=>[String(m.id),{...score(m),log:m.points.slice()}]));
+  const spectator=!document.body.classList.contains("managing");
+  const animated=spectator && !still() && !document.hidden && !!Element.prototype.animate;
   const visible =
     document.querySelector(".score-overlay[open]") ||
     document.querySelector("[data-page]:not([hidden])");
@@ -222,7 +281,10 @@ export function scoreMotion(matches, score) {
     const id = card.dataset.match,
       a = prior.get(id),
       b = next.get(id);
-    if (!a || !b) continue;
+    if (!a || !b || !animated) continue;
+    const additions=newRallies(a.log,b.log);
+    if (!additions.length) continue;
+    flyPoint(card.querySelector(".score"),additions);
     card.querySelectorAll(".score-team").forEach((side, i) => {
       const field = i ? "b" : "a";
       if (a[field] !== b[field]) {
@@ -257,7 +319,8 @@ export function scoreMotion(matches, score) {
   }
   for (const [id, b] of next) {
     const a = prior.get(id);
-    if (a && !a.winner && b.winner)
+    if (animated && a && !a.winner && b.winner && newRallies(a.log,b.log).length &&
+        (visible?.dataset.page==="matches" || [...(visible?.querySelectorAll(".match-card") || [])].some(c=>c.dataset.match===id)))
       winner = matches.find((m) => String(m.id) === id);
   }
   prior = next;
@@ -285,7 +348,7 @@ export function scoreMotion(matches, score) {
   if (
     winner &&
     Element.prototype.animate &&
-    !reduce.matches &&
+    !still() &&
     !document.hidden &&
     (!document.querySelector("dialog[open]") ||
       document.querySelector(".score-overlay[open] .match-card")?.dataset
@@ -300,7 +363,7 @@ export function scoreMotion(matches, score) {
 }
 
 export function announce(label, teamA, teamB) {
-  if (reduce.matches) return;
+  if (still() || document.body.classList.contains("managing")) return;
   document.querySelector(".announcement")?.remove();
   const panel = document.createElement("div");
   panel.className = "announcement";
@@ -309,6 +372,11 @@ export function announce(label, teamA, teamB) {
     item.textContent = copy;
     panel.append(item);
   };
+  if (label==="MATCH WINNER") {
+    const icon=document.querySelector('[data-view="tournaments"] svg').cloneNode(true);
+    icon.classList.add("winner-cup");
+    panel.append(icon);
+  }
   add("small", label);
   add("span", teamA.join(" / "));
   if (teamB) {

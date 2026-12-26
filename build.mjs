@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 await mkdir("dist", { recursive: true });
 for (const file of [
   "icon.svg",
+  "inter-400.woff", "inter-700.woff", "Inter-OFL.txt",
   "club-court.svg",
   "club-players.svg",
   "manifest.webmanifest",
@@ -34,13 +35,19 @@ const vendor = await publishScripts([
 ]);
 const app = await publishScripts([
   "app.js",
+  "data.js",
+  "history.js",
+  "standings.js",
+  "honours.js",
   "scoring.js",
   "cups.js",
   "club.js",
   "result-image.js",
   "wake.js",
-  "motion.js",
+  "motion.js", "point.js",
+  "home.js", "rally.js", "stadium.js",
   "arena.js",
+  "shuttle-studio.js",
   "lite.js",
   "node_modules/three/build/three.module.min.js",
   "node_modules/three/LICENSE",
@@ -49,7 +56,9 @@ const app = await publishScripts([
 // Ship the complete first screen in one compressed response.
 const css =
   (await readFile("style.css", "utf8")) +
-  (await readFile("motion.css", "utf8"));
+  (await readFile("motion.css", "utf8")) +
+  (await readFile("home.css", "utf8")) +
+  (await readFile("honours.css", "utf8"));
 const shuttle = await readFile("flight.svg", "base64");
 const page = (await readFile("index.html", "utf8"))
   .replace(

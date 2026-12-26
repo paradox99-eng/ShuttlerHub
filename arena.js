@@ -1,4 +1,5 @@
 // Loaded after first paint. All models use local geometry, with no texture downloads.
+import { createRally } from "./rally.js";
 import * as T from "./three.module.min.js";
 const pi = Math.PI,
   tau = 2 * pi;
@@ -363,6 +364,8 @@ export function createArena(canvas) {
     pitch = 0,
     tilt = 0;
   let low = (navigator.hardwareConcurrency || 6) <= 4;
+  let studio, progress=0, frozen=false, elapsed=0;
+  low ||= matchMedia("(max-width:720px)").matches || navigator.deviceMemory <= 4;
   function resize() {
     const w = canvas.clientWidth,
       h = canvas.clientHeight;
@@ -374,8 +377,10 @@ export function createArena(canvas) {
     camera.right = camera.top * aspect;
     camera.left = -camera.right;
     camera.updateProjectionMatrix();
-    renderer.setPixelRatio(Math.min(devicePixelRatio, low ? 1 : 1.65));
+    const cap = mode==="rally" ? Math.sqrt((low?460000:1650000)/(w*h)) : 1.65;
+    renderer.setPixelRatio(Math.min(devicePixelRatio,low?1:1.65,cap));
     renderer.setSize(w, h, false);
+    if (mode === "rally" && studio && frozen) renderRally();
   }
   const observer = new ResizeObserver(resize);
   observer.observe(canvas);
@@ -400,13 +405,14 @@ export function createArena(canvas) {
     canvas.setPointerCapture(e.pointerId);
   };
   canvas.onpointermove = (e) => {
-    if (pointer) target = pointer.a + (e.clientX - pointer.x) * 0.017;
+    if(pointer && mode==="rally") target=T.MathUtils.clamp(pointer.a+(e.clientX-pointer.x)*.004,-.65,.65);
+    else if (pointer) target = pointer.a + (e.clientX - pointer.x) * 0.017;
     else if (e.pointerType === "mouse")
       target = (e.offsetX / canvas.clientWidth - 0.5) * 1.3;
     tilt = (e.offsetY / canvas.clientHeight - 0.5) * 0.54;
   };
   canvas.onpointerup = (e) => {
-    if (pointer && Math.abs(e.clientX - pointer.x) < 5) {
+    if (mode!=="rally" && pointer && Math.abs(e.clientX - pointer.x) < 5) {
       if (mode === "smash") started = performance.now();
       else target += tau;
     }
@@ -416,13 +422,26 @@ export function createArena(canvas) {
   canvas.onpointerleave = () => {
     tilt = 0;
   };
+  function renderRally(){
+    const aspect=canvas.width/canvas.height;
+    studio(aspect,progress,elapsed,angle,pitch,low,canvas.clientWidth<=720 && aspect<1.2);
+    if(elapsed>=1.35 && !canvas.dataset.ready)canvas.dataset.ready="1";
+  }
   let slowFrames = 0;
   function draw(now) {
-    frame = requestAnimationFrame(draw);
-    if (now - prev < (low ? 31 : 15)) return;
+    if(!frozen) frame = requestAnimationFrame(draw);
+    if (!frozen && now - prev < (low ? 31 : 15)) return;
     if (!low && now - prev > 45 && ++slowFrames > 12) {
       low = true;
       resize();
+    }
+    if(mode==="rally"){
+      if(!frozen && prev) elapsed+=Math.min(.15,(now-prev)/1000);
+      angle+=(target-angle)*.115;
+      pitch+=(tilt-pitch)*.115;
+      prev=now;
+      renderRally();
+      return;
     }
     prev = now;
     const t = (now - started) / 1000;
@@ -503,11 +522,21 @@ export function createArena(canvas) {
     cancelAnimationFrame(frame);
     frame = 0;
   }
-  function show(name, serve) {
+  function show(name, serve, paused=false, position=0) {
+    progress=position;
+    frozen=paused;
+    if(frozen)elapsed=Math.max(1.5,elapsed);
     stop();
     mode = name;
     rig.clear();
     angle = target = tilt = pitch = 0;
+    if (mode === "rally") {
+      studio ??= createRally(renderer, low, racket());
+      prev=0;
+      resize();
+      if(!frozen) draw(performance.now());
+      return;
+    }
     object = model(mode, serve);
     rig.add(object);
     if (mode === "court" || mode === "smash") {
@@ -524,5 +553,5 @@ export function createArena(canvas) {
     if (!pointer && mode === "shuttle")
       target = T.MathUtils.clamp(degrees / 35, -1, 1);
   }
-  return { show, stop, orient };
+  return { show, stop, orient, seek(p){progress=p;} };
 }
