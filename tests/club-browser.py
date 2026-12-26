@@ -77,8 +77,8 @@ with sync_playwright() as playwright:
     page.fill('#otp','01234567')
     click('#verifyButton')
     page.wait_for_selector('#sharedMatch button:text-is("Rematch")')
-    page.once('dialog', lambda d:d.accept())
     click('#sharedMatch button:text-is("Rematch")')
+    click('#decisionAccept')
     page.wait_for_selector('.score-overlay[open] .point-button')
     assert page.evaluate('state.matches[0].points') == []
     assert page.evaluate('state.matches[0].team_b_ids') == ['1','9']

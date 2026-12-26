@@ -197,14 +197,6 @@ p.wait_for_timeout(550)
 assert p.locator('#cups button').count()==3
 assert p.locator("#cups .advanced").count()==2
 assert p.locator("#cups .fed .draw-team").count()==2
-prompts = []
-def handle_point(dialog):
-    prompts.append((dialog.type, dialog.message))
-    if len(prompts) == 1:
-        dialog.dismiss()
-    else:
-        dialog.accept()
-p.on("dialog", handle_point)
 # Simulate overlapping taps and a busy notification during a cup final.
 click('#cups button >> nth=2')
 assert p.evaluate('window.locks') == 1
@@ -222,16 +214,17 @@ p.evaluate("""() => {
   for (let i=0; i<25; i++) button.click();
   document.querySelector("dialog[open] nav button").click();
 }""")
+p.wait_for_selector('#decision[open]')
+assert p.inner_text('#decisionTitle') == 'Save winning point?'
+click('#decisionCancel')
 p.wait_for_selector('body:not([aria-busy])')
-expected = ("confirm", "This point ends the match. Save it?")
-assert prompts == [expected]
 # Cancel keeps the preceding rallies but discards the winning tap and extras.
 assert p.evaluate('state.matches[0].points.length') == 22
 assert p.inner_text('dialog[open] .score strong >> nth=0') == '20'
 assert 'MATCH POINT' in p.inner_text('dialog[open]')
 click('dialog[open] .point-button >> nth=0')
+click('#decisionAccept')
 p.wait_for_selector('body:not([aria-busy])')
-assert prompts == [expected, expected]
 assert p.evaluate('state.matches[0].points.length') == 23
 assert 'MATCH COMPLETE' in p.inner_text('dialog[open]')
 assert p.evaluate('window.locks') == 0
@@ -257,12 +250,14 @@ assert p.evaluate('state.tournaments[0].entrants[0]') == 'Devin'
 assert p.evaluate('state.matches.find(m=>m.id==="2").team_a[0]') == 'Devin'
 nav('history')
 assert p.locator('#history .delete-match').count() == 1
-p.remove_listener('dialog',handle_point)
-p.once('dialog',lambda d:d.dismiss())
 click('#history .delete-match')
+assert p.inner_text('#decisionTitle') == 'Archive match?'
+assert p.evaluate("document.activeElement.id") == 'decisionCancel'
+p.keyboard.press('Escape')
+p.wait_for_selector('body:not([aria-busy])')
 assert p.locator('#history .delete-match').count() == 1
-p.once('dialog',lambda d:d.accept())
 click('#history .delete-match')
+click('#decisionAccept')
 p.wait_for_selector('#history .delete-match',state='detached')
 assert p.evaluate('state.matches.some(m=>m.id==="2" && m.archived_at && !m.published && m.points.length === 21)')
 # Build a public doubles draw alongside a private singles cup.

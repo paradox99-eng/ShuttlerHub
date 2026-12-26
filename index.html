@@ -490,6 +490,20 @@
           </div>
         </section>
       </section>
+      <dialog id="decision" aria-labelledby="decisionTitle" aria-describedby="decisionItem decisionDetail">
+        <form method="dialog">
+          <div class="decision-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path class="box-icon" d="M3 4h18v5H3zM5 9v11h14V9M10 13h4"/><path class="tick-icon" d="m5 12 5 5L20 7"/></svg>
+          </div>
+          <h2 id="decisionTitle"></h2>
+          <div id="decisionItem"></div>
+          <p id="decisionDetail"></p>
+          <div class="decision-actions">
+            <button value="cancel" id="decisionCancel" autofocus>Cancel</button>
+            <button value="accept" id="decisionAccept"></button>
+          </div>
+        </form>
+      </dialog>
       <dialog id="resultDialog" aria-labelledby="resultTitle">
         <div class="section-heading"><h2 id="resultTitle">Match result</h2>
           <button class="quiet" id="closeResult">Close ×</button>

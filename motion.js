@@ -95,7 +95,7 @@ function fallback() {
   current?.classList.remove("rendered");
   if (lightweight) {
     failed = true;
-  
+    hero.classList.add("no-renderer");
     return;
   }
   // A canvas bound to WebGL cannot subsequently get a 2D context.
@@ -160,7 +160,11 @@ const scoreTimeout = setTimeout(() => {
   startWhenVisible();
 }, 2500);
 scoreObserver.observe(featured, { childList: true });
-if (document.getElementById("si")) openerObserver.observe(document.body, { childList: true });
+if (document.getElementById("si")) {
+  openerObserver.observe(document.body, { childList: true });
+  // Warm the module cache without starting a second animation behind the opener.
+  if (!lowData) (lightweight ? import("./lite.js") : import("./arena.js")).catch(() => {});
+}
 startWhenVisible();
 function updateScroll(){
   if (!sequence.offsetHeight) return;

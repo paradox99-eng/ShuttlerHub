@@ -25,6 +25,22 @@ function say(s) {
   clearTimeout(noticeTimer);
   noticeTimer = setTimeout(() => (notice.textContent = ""), 4500);
 }
+// Keep the current scorecard in place, including when it is already modal.
+const decision = $("decision");
+function confirmAction(title, item, detail, action, archive = false) {
+  if (decision.open) return Promise.resolve(false);
+  $("decisionTitle").textContent = title;
+  $("decisionItem").textContent = item;
+  $("decisionDetail").textContent = detail;
+  $("decisionAccept").textContent = action;
+  decision.toggleAttribute("data-archive", archive);
+  decision.returnValue = "cancel";
+  decision.showModal();
+  return new Promise(resolve => {
+    decision.addEventListener("close", () => resolve(decision.returnValue === "accept"), { once: true });
+  });
+}
+
 async function run(fn) {
   if (busy) return say("Saving changes. Please wait and try again.");
   busy = true;
@@ -52,6 +68,7 @@ function btn(t, fn) {
 // Collect taps for the active match while the previous write is in flight.
 let pendingScore = null;
 function queuePoint(match, side) {
+  if (decision.open) return;
   if (!overlay.open) scoringId = String(match.id);
   syncWakeLock();
   if (pendingScore?.id === match.id) {
@@ -73,7 +90,8 @@ function queuePoint(match, side) {
           if (
             match.tournament_id &&
             next.winner &&
-            !confirm("This point ends the match. Save it?")
+            !(await confirmAction("Save winning point?", match.name,
+              "This ends the cup match. You can’t undo the winning point.", "Save point"))
           ) break;
           points.push(tap);
           state = next;
@@ -212,7 +230,8 @@ async function shareMatch(m) {
 async function deleteMatch(m) {
   if (!admin || m.tournament_id) return;
   const teams = m.team_a.join(" / ") + " vs " + m.team_b.join(" / ");
-  if (!confirm('Delete “' + m.name + '” (' + teams + ')? This hides the result and shared link. The score stays archived.')) return;
+  if (!(await confirmAction("Archive match?", m.name + "\n" + teams,
+    "This hides the match and disables its shared link. You can restore the score from Players.", "Archive match", true))) return;
   const rows = check(
     await db.from("matches").update({ archived_at: new Date().toISOString(), published: false })
       .is("archived_at", null)
@@ -281,7 +300,8 @@ async function rematch(m) {
     return say("Restore archived players before starting a rematch.");
   const teams = m.team_a.join(" / ") + " vs " + m.team_b.join(" / ");
   const visibility = m.published ? "public" : "private";
-  if (!confirm("Start a new " + visibility + " standalone match for " + teams + "?")) return;
+  if (!(await confirmAction("Start a rematch?", teams,
+    "A new " + visibility + " match will start at 0–0. This result stays unchanged.", "Start rematch"))) return;
   const created = check(await db.from("matches").insert(rematchRow(m)).select().single());
   // Keep the current page behind the new board. A route change would close it.
   await load();
@@ -503,7 +523,7 @@ function card(m, expanded = false) {
           await load();
         }),
       );
-      const remove = btn("Delete match", () => deleteMatch(m));
+      const remove = btn("Archive match", () => deleteMatch(m));
       remove.className = "delete-match";
       n.append(remove);
     }
@@ -934,7 +954,8 @@ function renderArchive(archived) {
       const label = table === "players" ? "Player · " + item.name :
         item.name + " · " + matchInfo(item) + " · " + item.team_a.join(" / ") + " vs " + item.team_b.join(" / ");
       row.append(el("span",label),btn("Restore",async () => {
-        if (!admin || !confirm("Restore " + label + "?" + (table === "matches" ? " It will stay private." : ""))) return;
+        if (!admin || !(await confirmAction(table === "matches" ? "Restore match?" : "Restore player?", label,
+          table === "matches" ? "The match will stay private until you publish it." : "This player will return to the roster.", "Restore"))) return;
         const rows = check(await db.from(table).update({archived_at:null})
           .eq("id",item.id).eq("archived_at",item.archived_at).select("id"));
         await load();
@@ -960,7 +981,8 @@ function playerRow(player) {
     };
   };
   const remove = btn("Archive", async () => {
-    if (!admin || !confirm("Archive " + player.name + "? Their scores and cup history will remain.")) return;
+    if (!admin || !(await confirmAction("Archive player?", player.name,
+      "This removes the player from the active roster. Scores and cup history will stay intact.", "Archive player", true))) return;
     const rows = check(await db.from("players").update({ archived_at: new Date().toISOString() })
       .eq("id",player.id).eq("name",player.name).is("archived_at",null).select("id"));
     await load();
@@ -1094,6 +1116,7 @@ document
   .querySelectorAll("[data-view]")
   .forEach((e) => (e.onclick = () => navigate(e.dataset.view)));
 window.addEventListener("hashchange", () => {
+  if (decision.open) decision.close("cancel");
   overlay.close();
   $("resultDialog").close();
   showView(location.hash.slice(1));
