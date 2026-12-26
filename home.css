@@ -247,9 +247,9 @@ body:not(.managing) :is(.club-album figure,.club-board,#scores>section) {
   .strip-info b,.strip-team b {font-size:12px}
   .strip-score strong {font-size:26px}
 }
-html[data-still] #sequence,.managing #sequence {--travel:0px}
-html[data-still] #scores,.managing #scores {margin-top:22px}
-html[data-still] .scroll-hint,.managing .scroll-hint {display:none}
+html[data-still] #sequence {--travel:0px}
+html[data-still] #scores {margin-top:22px}
+html[data-still] .scroll-hint {display:none}
 html[data-still] *,html[data-still] *::before,html[data-still] *::after {animation:none!important;transition:none!important}
 html[data-still] body:not(.managing) :is(.club-album figure,.club-board,#scores>section){transform:none}
 

@@ -53,7 +53,7 @@ Vercel runs the scoring tests and publishes only dist. The service worker provid
 ## Step 2 · Home
 
 The score strip uses the same match state as the original scoreboard. Scroll
-through the rally or use Skip to scores. Animation follows the device reduced-motion preference. Admin sessions skip the extended scroll.
+through the rally or use Skip to scores. Animation follows the device reduced-motion preference. The Home rally scrolls for both spectators and signed-in admins. Scoring views stay lightweight.
 The Three.js arena waits for the first score or empty state. A canvas fallback
 handles data saver, reduced motion at startup, missing WebGL 2 or context loss.
 The app uses locally served Inter with its license in Inter-OFL.txt.

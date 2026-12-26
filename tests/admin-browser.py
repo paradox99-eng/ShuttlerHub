@@ -9,7 +9,7 @@ threading.Thread(target=server.serve_forever,daemon=True).start()
 url = f"http://127.0.0.1:{server.server_port}/"
 with sync_playwright() as w:
     b=w.chromium.launch(executable_path=os.getenv('CHROMIUM_PATH'))
-    p=b.new_page(service_workers="block",reduced_motion="reduce",viewport=dict(width=390,height=844))
+    p=b.new_page(has_touch=True,is_mobile=True,service_workers="block",reduced_motion="reduce",viewport=dict(width=390,height=844))
     p.set_default_timeout(60000)
     p.route("**/*",lambda r:r.fulfill(path="tests/mock.js",content_type="application/javascript") if r.request.url.endswith("/supabase.js") else r.continue_() if r.request.url.startswith(url) else r.abort())
     p.goto(url+"#matches")
@@ -47,6 +47,31 @@ with sync_playwright() as w:
     p.wait_for_selector('#restoreList button',state='detached')
     assert p.evaluate('!state.matches[0].archived_at && !state.matches[0].published && state.matches[0].points.length===12')
     assert p.evaluate('state.matches[1].team_a[0]==="Dev"')
+    # Signing in must not disable the Home rally. Swipe on the canvas itself.
+    p.click('nav [data-view=home]')
+    p.wait_for_selector('body.managing .hero canvas')
+    travel = "() => document.querySelector('#sequence').offsetHeight - document.querySelector('.hero').offsetHeight"
+    assert p.evaluate(travel) == 0
+    p.emulate_media(reduced_motion="no-preference")
+    p.wait_for_selector("html:not([data-still])")
+    p.evaluate("scrollTo(0,0)")
+    assert p.evaluate(travel) > 0, "Signed-in home has no scroll travel"
+    touch = p.context.new_cdp_session(p)
+    def swipe(start, end):
+        for i in range(11):
+            touch.send("Input.dispatchTouchEvent", {
+                "type": "touchStart" if i == 0 else "touchMove",
+                "touchPoints": [{"x": 190, "y": start + (end-start)*i/10}]
+            })
+        p.wait_for_timeout(180)
+        touch.send("Input.dispatchTouchEvent", {"type":"touchEnd","touchPoints":[]})
+    swipe(550,210)
+    p.wait_for_function("scrollY > 200 && document.querySelector('.intro').inert")
+    assert abs(p.locator('.hero').bounding_box()['y'] - p.locator('header').bounding_box()['height']) < 3
+    swipe(200,660)
+    p.wait_for_function("scrollY === 0 && !document.querySelector('.intro').inert")
+    p.click('#skipScores')
+    assert p.locator('#featured').bounding_box()['y'] < 260
     b.close()
 server.shutdown()
 print("Admin safeguards passed")
