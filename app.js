@@ -357,6 +357,7 @@ function card(m, expanded = false) {
   ]) {
     let x = el("div", "");
     x.className = "score-team";
+    if (s.streakSide === i) x.dataset.streak = i;
     let name = el("span", team.join(" / "));
     name.className = "score-name";
     x.append(name, el("strong", n));

@@ -11,9 +11,11 @@ function element(tag, text, className) {
 
 export function displayStrip(match, open) {
   if (!match) {
+    delete strip.dataset.scoreId;
     strip.textContent = "No matches on court right now.";
     return;
   }
+  strip.dataset.scoreId = match.id;
   const s = matchState(match);
   const info = element("div", "", "strip-info");
   info.append(

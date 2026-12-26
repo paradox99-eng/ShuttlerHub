@@ -1,4 +1,4 @@
-import { newRallies, flyPoint } from "./point.js";
+import { newRallies, flyPoint, rollScore } from "./point.js";
 // One renderer follows the active view. Never wait for graphics to score a rally.
 const reduce = matchMedia("(prefers-reduced-motion: reduce)");
 const hero = document.querySelector(".hero [data-scene]");
@@ -277,54 +277,32 @@ let prior = new Map(),
 export function scoreMotion(matches, score) {
   const next = new Map(matches.map(m=>[String(m.id),{...score(m),log:m.points.slice()}]));
   const spectator=!document.body.classList.contains("managing");
-  const animated=spectator && !still() && !document.hidden && !!Element.prototype.animate;
+  const animated=!still() && !document.hidden && !!Element.prototype.animate;
   const visible =
     document.querySelector(".score-overlay[open]") ||
     document.querySelector("[data-page]:not([hidden])");
   let winner;
-  for (const card of visible?.querySelectorAll(".match-card") || []) {
-    const id = card.dataset.match,
-      a = prior.get(id),
-      b = next.get(id);
-    if (!a || !b || !animated) continue;
-    const additions=newRallies(a.log,b.log);
-    if (!additions.length) continue;
-    flyPoint(card.querySelector(".score"),additions);
-    card.querySelectorAll(".score-team").forEach((side, i) => {
-      const field = i ? "b" : "a";
-      if (a[field] !== b[field]) {
-        play(
-          side.querySelector("strong"),
-          [
-            { transform: "translateY(12%) scale(.89)", opacity: 0.4 },
-            {
-              transform: "translateY(-3%) scale(1.06)",
-              color: "#baff54",
-              offset: 0.48,
-            },
-            { transform: "none", opacity: 1 },
-          ],
-          315,
-        );
-        play(
-          side,
-          [
-            { boxShadow: "inset 0 0 0 3px #58ebe8" },
-            { boxShadow: "inset 0 0 0 0 transparent" },
-          ],
-          480,
-        );
-      }
-      if (a.server !== b.server && b.server === i + 1)
-        play(side.querySelector("small"), [
-          { transform: "translateX(-8px)", opacity: 0 },
-          { transform: "none", opacity: 1 },
-        ]);
-    });
+  // Compare the saved logs before animating any copy of the board.
+  // Initial load, metadata changes and undos simply render the current state.
+  if (animated) {
+    for (const card of visible?.querySelectorAll(".match-card, [data-score-id]") || []) {
+      const id = card.dataset.match || card.dataset.scoreId;
+      const before = prior.get(id), after = next.get(id);
+      if (!before || !after || !newRallies(before.log, after.log).length) continue;
+      const board = card.querySelector(".score, .strip-line");
+      if (!board) continue;
+      board.querySelectorAll("strong").forEach((digit, i) => {
+        const key = i === 0 ? "a" : "b";
+        if (before[key] !== after[key]) rollScore(digit, before[key]);
+      });
+      if (!after.winner) flyPoint(board, before.server, after.server);
+      if (after.streakSide && after.streakSide !== before.streakSide)
+        board.querySelector("[data-streak]")?.classList.add("streak-start");
+    }
   }
   for (const [id, b] of next) {
     const a = prior.get(id);
-    if (animated && a && !a.winner && b.winner && newRallies(a.log,b.log).length &&
+    if (spectator && animated && a && !a.winner && b.winner && newRallies(a.log,b.log).length &&
         (visible?.dataset.page==="matches" || [...(visible?.querySelectorAll(".match-card") || [])].some(c=>c.dataset.match===id)))
       winner = matches.find((m) => String(m.id) === id);
   }

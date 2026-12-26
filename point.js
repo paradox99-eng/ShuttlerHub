@@ -6,8 +6,7 @@ export function newRallies(before, after) {
 }
 
 // A tiny CSS 3D model leaves the shared WebGL canvas free for the service map.
-export function flyPoint(score, sides) {
-  if (!score || !sides.length) return;
+export function flyPoint(score, previous, server) {
   const lane = document.createElement("div");
   lane.className="rally-lane";
   lane.setAttribute("aria-hidden","true");
@@ -20,22 +19,30 @@ export function flyPoint(score, sides) {
   }
   lane.append(bird);
   score.append(lane);
-  // Catch up quickly on batches. Don't play an entire missed game on reconnect.
-  const queue=sides.length>3 ? sides.slice(-1) : sides;
-  function next(){
-    if (!lane.isConnected || !queue.length) return lane.remove();
-    const side=queue.shift();
-    lane.dataset.side=side;
-    const right=side===2;
-    const distance=right?"75%":"25%";
-    const angle=right?-64:64;
-    const move=bird.animate([
-      {left:right?"24%":"76%",top:"52%",transform:"rotate("+angle+"deg) scale(.25)",opacity:0},
-      {left:"50%",top:"6%",transform:"rotate("+angle+"deg) rotateX(-24deg) scale(1.15)",opacity:1,offset:.46},
-      {left:distance,top:"23%",transform:"rotate("+angle*.5+"deg) rotateX(12deg)",opacity:1,offset:.84},
-      {left:distance,top:"47%",transform:"rotate(0deg) scale(.3)",opacity:0},
-    ],{duration:sides.length===1?790:420,easing:"cubic-bezier(.24,.55,.52,1)"});
-    move.onfinish=next;
-  }
-  next();
+  // One transform per update, even if several taps were saved together.
+  // If service stays with the same side, make a shorter pass from centre.
+  lane.dataset.side = server;
+  const direction = server === 2 ? 1 : -1;
+  const start = previous === server ? 0 : -24 * direction;
+  const glide = lane.animate([
+    { transform: `translateX(${start}%) translateY(12px)`, opacity: 0 },
+    { opacity: 1, offset: .14 },
+    { transform: `translateX(${23 * direction}%) translateY(-6px)`, opacity: 1, offset: .78 },
+    { transform: `translateX(${25 * direction}%) translateY(4px)`, opacity: 0 },
+  ], { duration: 420, easing: "cubic-bezier(.22,.58,.42,1)" });
+  glide.onfinish = glide.oncancel = () => lane.remove();
+}
+
+// Keep the saved number readable by assistive technology throughout the roll.
+export function rollScore(digit, previous) {
+  const reel = document.createElement("span");
+  const old = document.createElement("span");
+  old.setAttribute("aria-hidden", "true");
+  old.dataset.previous = previous;
+  reel.className = "score-reel";
+  reel.append(old, digit.textContent);
+  digit.replaceChildren(reel);
+  const finish = () => reel.replaceWith(digit.textContent);
+  reel.addEventListener("animationend", finish, { once: true });
+  reel.addEventListener("animationcancel", finish, { once: true });
 }

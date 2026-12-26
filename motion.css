@@ -705,7 +705,7 @@ select:focus {
 .score {position:relative}
 .rally-lane {position:absolute;inset:0;perspective:460px;pointer-events:none;z-index:2;color:var(--lime)}
 .rally-lane[data-side="2"] {color:#57faff}
-.point-shuttle {position:absolute;transform-style:preserve-3d;width:12px;height:36px;margin:-18px -6px}
+.point-shuttle {position:absolute;left:50%;top:0;transform:rotate(63deg) scale(.66);transform-style:preserve-3d;width:12px;height:36px;margin:-18px -6px}
 .point-shuttle i {position:absolute;left:2px;bottom:8px;width:8px;height:27px;transform-origin:center bottom;
   background:linear-gradient(90deg,#66dceb,#fff 40%,currentColor);clip-path:polygon(0 0,100% 0,68% 74%,55% 100%,42% 100%,30% 74%);border-radius:50%}
 .point-shuttle:after {content:"";position:absolute;bottom:0;left:-1px;width:14px;height:9px;background:#fff;border-top:4px solid currentColor;border-radius:3px 3px 10px 10px;box-shadow:0 0 15px currentColor}
@@ -734,3 +734,25 @@ body:not(.managing) :is(#live,#sharedMatch) .match-card:only-child .score strong
 #detailsForm .actions {margin:0}
 #detailsForm .actions button+button {background:var(--bg);color:var(--ink)}
 .managing .match-card .clutch,.managing .is-serving:before {animation:none}
+
+/* The actual score remains in the DOM. Only the clipped reel moves. */
+.score strong,.strip-score strong {overflow:hidden;text-align:center}
+.score-reel {display:block;position:relative;animation:score-roll 310ms cubic-bezier(.2,.72,.3,1)}
+.score-reel [data-previous] {position:absolute;bottom:100%;left:0;right:0}
+.score-reel [data-previous]::before {content:attr(data-previous)}
+@keyframes score-roll {
+  from {transform:translateY(100%)}
+  to {transform:translateY(0)}
+}
+.strip-line {position:relative}
+.strip-line .rally-lane {top:5px}
+.rally-lane[data-side="2"] .point-shuttle {transform:rotate(-63deg) scale(.66)}
+.score-team[data-streak] {--edge:#beff47;box-shadow:0 0 15px #bcff4438}
+.score-team[data-streak="2"] {--edge:#55f4ff;box-shadow:0 0 15px #55f4ff3d}
+.score-team[data-streak]::after {
+  content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+  border:2px solid var(--edge);
+  box-shadow:inset 0 0 24px color-mix(in srgb,var(--edge) 24%,transparent)
+}
+.score-team.streak-start::after {animation:streak-on 280ms ease-out}
+@keyframes streak-on {from{opacity:0}to{opacity:1}}

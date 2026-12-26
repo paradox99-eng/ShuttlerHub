@@ -81,6 +81,7 @@ export function matchState(m) {
     changeEnds: interval !== null && (interval.seconds === 120 || games.length === 2),
     totals,
     longest,
+    streakSide: !winner && streak >= 5 ? server : 0,
     gamePoint,
     matchPoint:
       gamePoint !== 0 &&
