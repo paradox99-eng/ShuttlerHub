@@ -1,0 +1,19 @@
+name: ShuttlerHub availability
+on:
+  schedule:
+    - cron: '13 * * * *'
+  workflow_dispatch:
+  push:
+    branches: [feature/security-phase3]
+permissions:
+  contents: read
+jobs:
+  homepage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Check the public page and scripts without contacting Supabase
+        run: node scripts/availability.mjs

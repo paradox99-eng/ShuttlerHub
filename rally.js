@@ -1,4 +1,4 @@
-import * as T from "./three.module.min.js";
+import * as T from "./three.module.js";
 import { studioMap, glowPass, makeShuttle } from "./shuttle-studio.js";
 import { paintStadium } from "./stadium.js";
 

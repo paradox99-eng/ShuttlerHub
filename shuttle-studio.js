@@ -1,5 +1,5 @@
 // Shared shuttle and post-processing. Uses the existing WebGL context and no network textures.
-import * as T from "./three.module.min.js";
+import * as T from "./three.module.js";
 const tau = Math.PI * 2;
 
 // Reflect long studio softboxes and two coloured strip lights in the ferrule.

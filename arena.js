@@ -1,6 +1,6 @@
 // Loaded after first paint. All models use local geometry, with no texture downloads.
 import { createRally } from "./rally.js";
-import * as T from "./three.module.min.js";
+import * as T from "./three.module.js";
 const pi = Math.PI,
   tau = 2 * pi;
 const ice = 0xeefbff,

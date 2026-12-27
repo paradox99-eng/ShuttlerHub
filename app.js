@@ -774,6 +774,7 @@ async function load() {
 function refresh() {
   if (busy || document.hidden) return;
   load().catch(() => {
+    account.syncFailed();
     $("sync").textContent = "Reconnect pending";
     say("Scores unavailable. Retrying automatically.");
   });
@@ -781,6 +782,7 @@ function refresh() {
 const challenge = captcha($("captcha"), $("captcha").dataset.sitekey, authMessage);
 let pendingFactor = null;
 const guard = idleGuard(() => {
+  account.stop();
   admin = false;
   generation++;
   document.body.classList.remove("managing");

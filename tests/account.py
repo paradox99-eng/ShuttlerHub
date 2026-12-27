@@ -27,18 +27,29 @@ with sync_playwright() as w:
     p.wait_for_selector("#deviceList li")
     assert p.locator("#deviceList li").count()==2
     assert "Friday doubles" in p.inner_text("#eventList")
+    assert "Another session" in p.inner_text("#sessionNotice")
+    assert "Backup due" in p.inner_text("#accountOpen")
+    assert not p.is_visible("#confirmSaved")
+    p.evaluate("window.dispatchEvent(new ErrorEvent('error',{message:'sensitive detail'}))")
+    assert "1 unexpected" in p.inner_text("#healthStatus")
+    assert "sensitive" not in p.inner_text("#healthStatus")
     for width,height in [(390,844),(1366,900)]:
         p.set_viewport_size(dict(width=width,height=height))
         assert p.evaluate("account.scrollWidth<=account.clientWidth")
         if os.getenv("PREVIEW"):
-            p.screenshot(path=f"/tmp/security-{width}.png")
+            p.screenshot(path=f"/tmp/p3-security-{width}.png")
     p.click("#revokeOthers")
     p.click("#decisionAccept")
     p.wait_for_selector("#revokeOthers",state="hidden")
     assert p.locator("#deviceList li").count()==1
     assert p.is_visible("#account")
+    assert not p.is_visible("#sessionNotice")
     with p.expect_download() as dl:
         p.click("#clubExport")
+    assert "Backup due" in p.inner_text("#accountOpen")
+    p.click("#confirmSaved")
+    assert p.inner_text("#accountOpen")=="Security"
+    assert "Last confirmed" in p.inner_text("#backupStatus")
     import json
     data=json.loads(dl.value.path().read_text())
     assert set(data)=={"players","tournaments","matches","format","created"}
@@ -58,6 +69,7 @@ with sync_playwright() as w:
     p.click("#login")
     p.wait_for_selector("#accountOpen",state="hidden")
     assert p.locator("#eventList li").count()==0
+    assert not p.inner_text("#healthStatus")
     b.close()
 server.shutdown()
 print("Account checks passed")
