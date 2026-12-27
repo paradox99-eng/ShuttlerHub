@@ -20,6 +20,8 @@ with sync_playwright() as w:
     p.click('#sendButton')
     p.fill('#otp','01234567')
     p.click('#verifyButton')
+    p.fill('#factorCode','123456')
+    p.click('#factorSubmit')
     p.click('#live button:text-is("Edit match")')
     p.fill('#editName','Practice final')
     p.fill('#editDate','2026-12-23')

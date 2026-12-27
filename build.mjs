@@ -34,7 +34,7 @@ const vendor = await publishScripts([
   sdk + "591.supabase.js",
 ]);
 const app = await publishScripts([
-  "app.js",
+  "app.js", "security.js",
   "data.js",
   "history.js",
   "standings.js",
@@ -60,7 +60,10 @@ const css =
   (await readFile("home.css", "utf8")) +
   (await readFile("honours.css", "utf8"));
 const shuttle = await readFile("flight.svg", "base64");
+const siteKey = process.env.TURNSTILE_SITE_KEY || "";
+if (siteKey && !/^[A-Za-z0-9_-]{10,100}$/.test(siteKey)) throw Error("Invalid Turnstile site key");
 const page = (await readFile("index.html", "utf8"))
+  .replace('data-sitekey=""', 'data-sitekey="' + siteKey + '"')
   .replace(
     '<link rel="stylesheet" href="style.css" />',
     "<style>" + css + "</style>",
@@ -76,4 +79,11 @@ const page = (await readFile("index.html", "utf8"))
     '<link rel="modulepreload" href="' + app + '/motion.js" /></head>',
   )
   .replace('href="scoring.js"', 'href="' + app + '/scoring.js"');
+// Keep the exact opener, early theme and service worker scripts CSP-safe.
+const config = JSON.parse(await readFile("vercel.json", "utf8"));
+const policy = config.headers[0].headers.find(h => h.key === "Content-Security-Policy").value;
+for (const [, source] of page.matchAll(/<script>([\s\S]*?)<\/script>/g)) {
+  const digest = createHash("sha256").update(source.replace(/\r\n/g, "\n")).digest("base64");
+  if (!policy.includes("'sha256-" + digest + "'")) throw Error("Update CSP for inline script: " + digest);
+}
 await writeFile("dist/index.html", page);

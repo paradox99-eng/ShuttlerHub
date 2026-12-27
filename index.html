@@ -545,11 +545,12 @@
             ×
           </button>
         </div>
-        <span id="authStep" class="eyebrow">ADMIN ACCESS · STEP 1 OF 2</span>
+        <span id="authStep" class="eyebrow">ADMIN ACCESS · STEP 1 OF 3</span>
         <h2 id="authTitle">Welcome back.</h2>
         <p id="authDescription">
           Enter your administrator email to receive a secure sign-in code.
         </p>
+        <div hidden id="captcha" data-sitekey=""></div>
         <form id="send">
           <label for="email">Email address</label
           ><input
@@ -584,6 +585,13 @@
             </button>
             <button type="button" id="resend" class="quiet">Resend code</button>
           </div>
+        </form>
+        <form id="factorForm" hidden>
+          <img id="factorQR" hidden alt="Scan this QR code in your authenticator app" />
+          <label for="factorCode">Authenticator code</label>
+          <input id="factorCode" inputmode="numeric" autocomplete="one-time-code"
+            placeholder="000000" maxlength="6" pattern="[0-9]{6}" required />
+          <button id="factorSubmit" type="submit">Verify and continue</button>
         </form>
         <p id="authStatus" role="status" aria-live="polite"></p>
         <div class="auth-footer">

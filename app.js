@@ -1,3 +1,4 @@
+import { captcha, idleGuard } from "./security.js";
 import { displayStrip } from "./home.js";
 import { createHistory } from "./history.js";
 import { check, loadClub } from "./data.js";
@@ -776,10 +777,94 @@ function refresh() {
     say("Scores unavailable. Retrying automatically.");
   });
 }
-async function session() {
-  let u = (await db.auth.getUser()).data.user;
+const challenge = captcha($("captcha"), $("captcha").dataset.sitekey, authMessage);
+let pendingFactor = null;
+const guard = idleGuard(() => {
   admin = false;
-  if (u) admin = check(await db.rpc("is_shuttlerhub_admin"));
+  generation++;
+  document.body.classList.remove("managing");
+  document.querySelectorAll("[data-admin]").forEach(node => node.hidden = true);
+  document.querySelectorAll("dialog[open]").forEach(node => node.close());
+  // Discard private cards immediately, even if sign-out fails while offline.
+  document.querySelector("main").replaceChildren("Session expired. Signing out…");
+  const reload = () => location.reload();
+  setTimeout(reload, 4000);
+  db.auth.signOut({scope:"local"}).then(reload, reload);
+});
+function clearFactor() {
+  pendingFactor = null;
+  $("factorCode").value = "";
+  $("factorQR").removeAttribute("src");
+  $("factorQR").hidden = true;
+  $("factorForm").hidden = true;
+}
+async function askFactor() {
+  const factors = check(await db.auth.mfa.listFactors());
+  const existing = factors.totp[0];
+  if (existing) {
+    pendingFactor = existing.id;
+  } else {
+    // Before the SQL cutover only the existing administrator can start setup.
+    if (!check(await db.rpc("is_shuttlerhub_admin"))) throw Error("Administrator access required.");
+    const enrollment = check(await db.auth.mfa.enroll({
+      factorType: "totp", issuer: "ShuttlerHub"
+    }));
+    pendingFactor = enrollment.id;
+    $("factorQR").src = enrollment.totp.qr_code;
+    $("factorQR").hidden = false;
+  }
+  challenge.close();
+  $("verify").hidden = true;
+  $("factorForm").hidden = false;
+  $("authStep").textContent = "ADMIN ACCESS · STEP 3 OF 3";
+  $("authTitle").textContent = existing ? "One last check." : "Link an authenticator";
+  $("authDescription").textContent = existing
+    ? "Enter the six-digit code from your authenticator app."
+    : "Scan this QR with your authenticator app, then enter its six-digit code. Keep the QR private.";
+  authMessage("");
+  $("factorCode").focus();
+}
+$("factorForm").onsubmit = async event => {
+  event.preventDefault();
+  if (!pendingFactor || busy) return;
+  busy = true;
+  $("factorSubmit").disabled = true;
+  try {
+    check(await db.auth.mfa.challengeAndVerify({
+      factorId: pendingFactor, code: $("factorCode").value
+    }));
+    await session(true);
+    say(admin ? "Signed in as administrator." : "No administrator access.");
+  } catch {
+    authMessage("Verification failed. Try a fresh authenticator code.", true);
+  } finally {
+    $("factorCode").value = "";
+    $("factorSubmit").disabled = false;
+    busy = false;
+  }
+};
+$("auth").addEventListener("cancel", event => { if (busy) event.preventDefault(); });
+$("auth").addEventListener("close", () => {
+  challenge.close();
+  if (pendingFactor && !admin) db.auth.signOut({scope:"local"}).catch(() => {});
+  clearFactor();
+  $("otp").value = "";
+  authStep(false);
+});
+
+async function session(fresh = false) {
+  const u = (await db.auth.getUser()).data.user;
+  admin = false;
+  guard.stop();
+  if (u) {
+    const assurance = check(await db.auth.mfa.getAuthenticatorAssuranceLevel());
+    if (assurance.currentLevel === "aal2" && check(await db.rpc("is_shuttlerhub_admin"))) {
+      if (!guard.start(u.id, fresh)) return;
+      admin = true;
+    } else {
+      await db.auth.signOut({scope:"local"});
+    }
+  }
   document.body.classList.toggle("managing", admin);
   $("auth").close();
   if (!admin) {
@@ -815,16 +900,17 @@ async function session() {
   }
   document.querySelectorAll("[data-admin]").forEach((e) => (e.hidden = !admin));
   showView(location.hash.slice(1) || "home");
-  $("login").textContent = u ? "Sign out" : "Admin login";
+  $("login").textContent = admin ? "Sign out" : "Admin login";
   await load();
 }
 $("login").onclick = () =>
   run(async () => {
-    if ((await db.auth.getSession()).data.session) {
+    if (admin) {
       check(await db.auth.signOut());
       await session();
     } else {
       $("auth").showModal();
+      challenge.open();
       $("email").focus();
     }
   });
@@ -837,7 +923,7 @@ function authStep(verify) {
   $("send").hidden = verify;
   $("verify").hidden = !verify;
   $("authStep").textContent =
-    "ADMIN ACCESS · STEP " + (verify ? "2" : "1") + " OF 2";
+    "ADMIN ACCESS · STEP " + (verify ? "2" : "1") + " OF 3";
   $("authTitle").textContent = verify ? "Check your inbox." : "Welcome back.";
   $("authDescription").textContent = verify
     ? "Enter the eight-digit code sent to " + $("email").value.trim() + "."
@@ -859,7 +945,7 @@ async function sendCode() {
     check(
       await db.auth.signInWithOtp({
         email: $("email").value.trim(),
-        options: { shouldCreateUser: false },
+        options: { shouldCreateUser: false, ...challenge.options() },
       }),
     );
     authStep(true);
@@ -867,7 +953,7 @@ async function sendCode() {
     resendTimer();
     authMessage("Verification code sent.");
   } catch (e) {
-    authMessage(e.message || "Unable to send code. Try again.", true);
+    authMessage(e.status === 429 ? "Too many requests. Wait before trying again." : "Could not send a code. Check your email and security check.", true);
   } finally {
     busy = false;
     $("sendButton").disabled = false;
@@ -904,14 +990,20 @@ $("verify").onsubmit = async (e) => {
         email: $("email").value.trim(),
         token: $("otp").value.trim(),
         type: "email",
+        options: challenge.options(),
       }),
     );
-    await session();
     $("otp").value = "";
-    authStep(false);
-    say(admin ? "Signed in as administrator." : "No administrator access.");
+    try {
+      await askFactor();
+    } catch (error) {
+      clearFactor();
+      await db.auth.signOut({scope:"local"});
+      authStep(false);
+      throw error;
+    }
   } catch (e) {
-    authMessage(e.message || "Verification failed.", true);
+    authMessage(e.status === 429 ? "Too many attempts. Wait before trying again." : "Check your code and security check, then retry.", true);
   } finally {
     busy = false;
     $("verifyButton").disabled = false;

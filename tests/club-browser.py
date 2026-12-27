@@ -76,6 +76,8 @@ with sync_playwright() as playwright:
     click('#sendButton')
     page.fill('#otp','01234567')
     click('#verifyButton')
+    page.fill('#factorCode','123456')
+    click('#factorSubmit')
     page.wait_for_selector('#sharedMatch button:text-is("Rematch")')
     click('#sharedMatch button:text-is("Rematch")')
     click('#decisionAccept')

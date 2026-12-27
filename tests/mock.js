@@ -1,6 +1,6 @@
 window.supabase = { createClient };
 function createClient() {
-  let signed = false;
+  let signed = false, verified = false;
   const state = {
     players: [
       "Aarav",
@@ -83,23 +83,35 @@ function createClient() {
   }
   return {
     auth: {
+      mfa: {
+        getAuthenticatorAssuranceLevel: () => ({data:{currentLevel:verified?"aal2":"aal1"}}),
+        listFactors: () => ({data:{totp:window.setup ? [] : [{id:"existing"}]}}),
+        enroll: () => ({data:{id:"new",totp:{qr_code:"data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg'/>"}}}),
+        challengeAndVerify({factorId,code}) {
+          if (!signed || !factorId || code !== "123456") return {error:Error("Invalid")};
+          verified = true;
+          return {data:{}};
+        }
+      },
       async getUser() {
-        return { data: { user: signed } };
+        return { data: { user: signed && {id:"mock"} } };
       },
       async getSession() {
         return { data: { session: signed } };
       },
       onAuthStateChange() {},
-      signInWithOtp() {
+      signInWithOtp(o) {
+        window.sent = o.options;
         return {};
       },
       verifyOtp(o) {
+        window.checked = o.options;
         if (o.token !== "01234567") return { error: Error("Bad code") };
         signed = true;
         return {};
       },
       signOut() {
-        signed = false;
+        signed = verified = false;
         return {};
       },
     },

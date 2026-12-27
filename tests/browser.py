@@ -104,8 +104,8 @@ click('#theme');p.reload();p.wait_for_selector('#featured article')
 assert p.get_attribute('html','data-theme')=='light'
 click('#theme')
 click('#login');fill('#email','test@example.com');click('#sendButton');fill('#otp','11111111');click('#verifyButton')
-assert p.inner_text('#authStatus')=='Bad code'
-fill('#otp','01234567');click('#verifyButton')
+assert 'Check your code' in p.inner_text('#authStatus')
+fill('#otp','01234567');click('#verifyButton');fill('#factorCode','123456');click('#factorSubmit')
 nav('matches')
 p.wait_for_selector('#live .wake-status')
 assert p.evaluate('window.locks') == 1
@@ -122,7 +122,7 @@ assert p.evaluate('window.locks') == 0
 nav('matches')
 for b in ['Start timer','Pause','Resume','Stop timer','Restart']:
  click('#live button:text-is("'+b+'")')
-p.reload();p.wait_for_selector('#login');click('#login');fill('#email','test@example.com');click('#sendButton');fill('#otp','01234567');click('#verifyButton');nav('matches');assert 'Pause' in p.inner_text('#live')
+p.reload();p.wait_for_selector('#login');click('#login');fill('#email','test@example.com');click('#sendButton');fill('#otp','01234567');click('#verifyButton');fill('#factorCode','123456');click('#factorSubmit');nav('matches');assert 'Pause' in p.inner_text('#live')
 click('#live summary')
 click('#live .board-expand')
 click('dialog[open] .point-button >> nth=1')

@@ -291,3 +291,8 @@ html[data-still] body:not(.managing) :is(.club-album figure,.club-board,#scores>
 @keyframes show-decision{from{opacity:0;transform:translateY(12px) scale(.97)}}
 #notice:not(:empty){border:1px solid #62e9e95c;box-shadow:0 12px 40px #0004;background:#0b1b2bf7;line-height:1.45;font-size:14px}
 #notice:not(:empty)::before{content:"";display:inline-block;width:8px;height:8px;margin-right:10px;border-radius:50%;background:var(--lime);box-shadow:0 0 10px #baff5277}
+
+#auth {max-height:90dvh;overflow:auto}
+#factorQR {width:min(185px,100%);margin:auto;background:white;border:10px solid white;border-radius:12px}
+#factorCode {letter-spacing:.32em;text-align:center;font-size:22px;font-variant-numeric:tabular-nums}
+#captcha {margin-top:14px;overflow:auto}
