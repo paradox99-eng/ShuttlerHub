@@ -87,3 +87,12 @@ No additional SQL or packages are required for this step.
 
 Run npm test and npm run build, then run tests/browser.py, tests/club-browser.py,
 tests/admin-browser.py and tests/motion.py with Python and Playwright.
+
+## Security and monitoring
+
+- The admin Security panel checks for other sessions every minute while visible. An unfinished second factor is highlighted. Review unfamiliar sessions and use **Sign out other sessions** if needed. Device labels are estimates. These are in-app notices only.
+- Download a backup and confirm it only after finding the saved JSON file. A reminder returns after seven days. The confirmation time is local to this browser. No backup data goes into browser storage. Keep private backups separately.
+- Browser health counts uncaught errors, promise rejections and unsuccessful background score refreshes during the current admin session. It discards counts at logout and sends no diagnostics to a third party.
+- The availability workflow checks production HTML and the app and SDK files hourly, with two retries. It does not exercise login, Supabase or scoring. Review failed runs under Actions and enable GitHub Actions failure notifications in your account. Schedules can run late.
+- CodeQL scans JavaScript on pull requests to main, pushes to main and weekly. Review findings under Security and quality. Neither workflow requires project secrets.
+- For a local check run npm ci --ignore-scripts, npm test and npm run build. Run python tests/assets.py with Chromium and Playwright to check both published libraries offline. Other browser suites use tests/mock.js. Never run fixture SQL on a live project.

@@ -33,7 +33,7 @@ const vendor = await publishScripts([
   sdk + "supabase.js",
 ]);
 const app = await publishScripts([
-  "app.js", "security.js", "account.js",
+  "app.js", "security.js", "account.js", "monitor.js",
   "data.js",
   "history.js",
   "standings.js",
@@ -48,7 +48,8 @@ const app = await publishScripts([
   "arena.js",
   "shuttle-studio.js",
   "lite.js",
-  "node_modules/three/build/three.module.min.js",
+  "node_modules/three/build/three.module.js",
+  "node_modules/three/build/three.core.js",
   "node_modules/three/LICENSE",
 ]);
 

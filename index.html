@@ -819,19 +819,28 @@
         <section>
           <div class="account-head"><h3>Signed-in devices</h3><button id="deviceRefresh">Refresh</button></div>
           <p>Check for sign-ins you don’t recognise. Times use your device’s time zone.</p>
+          <p id="sessionNotice" role="status" hidden></p>
           <ul id="deviceList"></ul>
           <button id="revokeOthers" hidden>Sign out other sessions</button>
         </section>
         <section>
           <h3>Club backup</h3>
           <p>Includes private matches, archived records, players and cups. Store the JSON file somewhere private.</p>
-          <button id="clubExport">Download backup</button>
+          <p id="backupStatus"></p>
+          <div class="backupActions">
+            <button id="clubExport">Download backup</button>
+            <button id="confirmSaved" hidden>I saved my copy</button>
+          </div>
           <details id="recovery"><summary>Recover an empty club</summary>
             <p>Use a trusted ShuttlerHub backup. Recovery stops if there are any existing records. Published scores will be visible again.</p>
             <input id="backupFile" type="file" accept=".json,application/json" aria-label="Choose club backup">
             <p id="recoverySummary"></p>
             <button id="clubRecover" hidden>Review recovery</button>
           </details>
+        </section>
+        <section>
+          <h3>Browser health</h3>
+          <p id="healthStatus"></p>
         </section>
         <section>
           <h3>Recent activity</h3>

@@ -21,3 +21,9 @@
 #account summary {margin-top:16px;cursor:pointer;font-size:14px}
 #deviceAlert {position:fixed;top:calc(var(--top,72px) + 10px);right:4vw;z-index:40;
   width:min(340px,92vw);background:#ffdf99;color:#311c0c;box-shadow:0 10px 40px #0004;font-size:14px}
+#account #sessionNotice:not([hidden]),#account #backupStatus.due {
+  padding:10px 13px;border-left:3px solid #ffbf57;border-radius:9px;
+  color:var(--ink);background:color-mix(in srgb,#ffbf57 11%,transparent)
+}
+#account .backupActions {display:flex;flex-wrap:wrap;gap:8px}
+#account #confirmSaved {background:var(--soft);color:var(--ink);border:1px solid var(--line)}

@@ -1,3 +1,4 @@
+import { browserHealth, signInNotice } from "./monitor.js";
 import { check } from "./data.js";
 
 const $ = id => document.getElementById(id);
@@ -26,6 +27,9 @@ function row(title, detail, current = false) {
 
 export function accountPanel(db, confirm, recheck, reload) {
   const panel = $("account"), alert = $("deviceAlert");
+  const health = browserHealth();
+  let lastCheck = 0;
+  const checkFailed = "Device check failed. Refresh to retry.";
   let active = false, generation = 0, timer, reviewed = "", pending;
   function message(text) { $("accountMessage").textContent = text; }
   function resetFile() {
@@ -39,11 +43,15 @@ export function accountPanel(db, confirm, recheck, reload) {
     resetFile();
     message("");
     $("recovery").open = false;
+    $("confirmSaved").hidden = true;
+    $("sessionNotice").hidden = true;
+    $("sessionNotice").textContent = "";
     $("deviceList").replaceChildren();
     $("eventList").replaceChildren();
     $("accountBody").hidden = true;
   }
   function stop() {
+    health.stop();
     active = false;
     clearInterval(timer);
     reviewed = "";
@@ -51,13 +59,16 @@ export function accountPanel(db, confirm, recheck, reload) {
     panel.close();
     clear();
   }
-  async function refresh() {
+  async function refresh(background = false) {
     if (!active || document.hidden) return;
-    const request = ++generation;
+    const checkId = ++lastCheck;
+    const request = generation;
     const full = panel.open;
+    const outdated = () => !active || request !== generation || checkId !== lastCheck || full !== panel.open;
+    health.render();
     try {
       const response = await db.rpc("club_security", {include_activity:full});
-      if (!active || request !== generation) return;
+      if (outdated()) return;
       if (response.error?.code === "42501") {
         stop();
         await recheck();
@@ -67,6 +78,9 @@ export function accountPanel(db, confirm, recheck, reload) {
       const other = devices.filter(d => !d.current);
       const signature = JSON.stringify(other);
       if (full) {
+        const notice = signInNotice(other);
+        $("sessionNotice").hidden = !notice;
+        $("sessionNotice").textContent = notice ? notice + " If unfamiliar, sign out other sessions and secure your email." : "";
         reviewed = signature;
         $("deviceList").replaceChildren(...devices.map(d => row(
           d.browser + " · " + d.platform + (d.current ? " · This device" : ""),
@@ -77,26 +91,31 @@ export function accountPanel(db, confirm, recheck, reload) {
           e.who + " · " + e.object_type + " · " + when(e.happened_at))));
         if (!activity.length) $("eventList").textContent = "No changes recorded yet.";
         $("accountBody").hidden = false;
-        message("");
+        if (!background || $("accountMessage").textContent === checkFailed) message("");
       }
       alert.hidden = !other.length || reviewed === signature;
-      if (!alert.hidden) alert.textContent = "Another sign-in detected · Review devices";
+      if (!alert.hidden) alert.textContent = signInNotice(other);
     } catch {
-      if (full && active && request === generation)
-        message("Security details unavailable. Check your connection and Phase 2 database setup.");
+      if (outdated()) return;
+      if (full) message(checkFailed);
+      else {
+        alert.textContent = "Device check unavailable. Tap to retry.";
+        alert.hidden = false;
+      }
     }
   }
   function open() {
     if (!active || panel.open) return;
+    alert.hidden = true;
     panel.showModal();
     message("Checking sessions…");
     refresh();
   }
   alert.onclick = $("accountOpen").onclick = open;
-  $("deviceRefresh").onclick = refresh;
+  $("deviceRefresh").onclick = () => refresh();
   $("accountClose").onclick = () => panel.close();
   panel.onclose = clear;
-  function monitor() { if (!panel.open) refresh(); }
+  function monitor() { if (active) refresh(true); }
   document.addEventListener("visibilitychange", monitor);
 
   $("revokeOthers").onclick = async () => {
@@ -118,7 +137,8 @@ export function accountPanel(db, confirm, recheck, reload) {
       link.download = "ShuttlerHub-" + new Date().toISOString().replace(/[:.]/g,"-") + ".json";
       link.click();
       setTimeout(() => URL.revokeObjectURL(link.href), 30000);
-      message("Download requested. Keep the backup private.");
+      $("confirmSaved").hidden = false;
+      message("Check your downloads before confirming. Keep the backup private.");
     } catch { message("Backup failed. Check your admin session and retry."); }
   };
   $("backupFile").onchange = async event => {
@@ -148,7 +168,8 @@ export function accountPanel(db, confirm, recheck, reload) {
       message("Club restored.");
     } catch { message("Check the club records. Recovery requires an empty club and a valid backup."); }
   };
-  return {stop, start() {
+  return {stop, syncFailed:health.syncFailed, start() {
+    health.start();
     active = true;
     monitor();
     timer = setInterval(monitor, 60000);
