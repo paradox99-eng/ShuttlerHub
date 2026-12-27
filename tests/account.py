@@ -23,7 +23,21 @@ with sync_playwright() as w:
     p.click("#verifyButton")
     p.fill("#factorCode","123456")
     p.click("#factorSubmit")
+    p.wait_for_selector("#deviceAlert")
+    assert not p.is_visible("#deviceAlert .notice-progress")
+    # The five-second dismissal also works without CSS motion.
+    p.wait_for_selector("#deviceAlert",state="hidden",timeout=7500)
+    p.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+    assert not p.is_visible("#deviceAlert")
+    p.emulate_media(reduced_motion="no-preference")
+    p.evaluate("window.secondLogin=new Date().toISOString();document.dispatchEvent(new Event('visibilitychange'))")
+    bar = p.locator("#deviceAlert .notice-progress")
+    bar.wait_for(state="visible")
+    assert bar.evaluate("el=>getComputedStyle(el).animationDuration") == "5s"
+    assert bar.evaluate("el=>getComputedStyle(el).animationTimingFunction") == "linear"
     p.click("#deviceAlert")
+    assert not p.is_visible("#deviceAlert")
+    p.emulate_media(reduced_motion="reduce")
     p.wait_for_selector("#deviceList li")
     assert p.locator("#deviceList li").count()==2
     assert "Friday doubles" in p.inner_text("#eventList")

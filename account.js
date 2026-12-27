@@ -30,7 +30,24 @@ export function accountPanel(db, confirm, recheck, reload) {
   const health = browserHealth();
   let lastCheck = 0;
   const checkFailed = "Device check failed. Refresh to retry.";
-  let active = false, generation = 0, timer, reviewed = "", pending;
+  let active = false, generation = 0, timer, lastNotice = "", pending;
+  let dismissTimer;
+  function hideNotice() {
+    clearTimeout(dismissTimer);
+    alert.hidden = true;
+    alert.replaceChildren();
+  }
+  function showNotice(devices) {
+    const duration = 5000;
+    hideNotice();
+    const bar = document.createElement("span");
+    bar.className = "notice-progress";
+    bar.setAttribute("aria-hidden", "true");
+    bar.style.animationDuration = duration + "ms";
+    alert.append(signInNotice(devices), bar);
+    alert.hidden = false;
+    dismissTimer = setTimeout(hideNotice, duration);
+  }
   function message(text) { $("accountMessage").textContent = text; }
   function resetFile() {
     pending = null;
@@ -54,8 +71,8 @@ export function accountPanel(db, confirm, recheck, reload) {
     health.stop();
     active = false;
     clearInterval(timer);
-    reviewed = "";
-    alert.hidden = true;
+    lastNotice = "";
+    hideNotice();
     panel.close();
     clear();
   }
@@ -81,7 +98,7 @@ export function accountPanel(db, confirm, recheck, reload) {
         const notice = signInNotice(other);
         $("sessionNotice").hidden = !notice;
         $("sessionNotice").textContent = notice ? notice + " If unfamiliar, sign out other sessions and secure your email." : "";
-        reviewed = signature;
+
         $("deviceList").replaceChildren(...devices.map(d => row(
           d.browser + " · " + d.platform + (d.current ? " · This device" : ""),
           (d.verified ? "2FA verified" : "2FA incomplete") + " · " + when(d.started), d.current
@@ -93,12 +110,16 @@ export function accountPanel(db, confirm, recheck, reload) {
         $("accountBody").hidden = false;
         if (!background || $("accountMessage").textContent === checkFailed) message("");
       }
-      alert.hidden = !other.length || reviewed === signature;
-      if (!alert.hidden) alert.textContent = signInNotice(other);
+      // A routine poll must neither replay nor extend the same five-second notice.
+      if (full || !other.length) hideNotice();
+      else if (signature !== lastNotice) showNotice(other);
+      else if (!alert.childElementCount) hideNotice(); // Clear a previous connection error.
+      lastNotice = signature;
     } catch {
       if (outdated()) return;
       if (full) message(checkFailed);
       else {
+        hideNotice();
         alert.textContent = "Device check unavailable. Tap to retry.";
         alert.hidden = false;
       }
@@ -106,7 +127,7 @@ export function accountPanel(db, confirm, recheck, reload) {
   }
   function open() {
     if (!active || panel.open) return;
-    alert.hidden = true;
+    hideNotice();
     panel.showModal();
     message("Checking sessions…");
     refresh();
