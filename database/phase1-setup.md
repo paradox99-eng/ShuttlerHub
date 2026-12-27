@@ -16,7 +16,7 @@ This branch shares the Supabase project with production. Opening the preview is 
 3. Confirm the admin can sign in again while the first window stays open. Run check-access.sql and confirm the three admin policies use private.admin_mfa(). Spectators should still see published results. Do not create test results on production.
 4. If the authenticator is lost after enforcement, use the project owner's Supabase recovery access. Removing a factor alone will not restore admin access. Plan a controlled recovery with a backup. Do not disable RLS or put a service key in the browser.
 
-The 30-minute idle timer signs out the local browser session. It is not a server-side inactivity timeout. The SQL also checks the active Supabase session for each privileged request. The CSP allows inline styles for the existing animated dashboard and only hash-approved inline scripts. Update hashes deliberately when changing inline scripts.
+The six-hour idle timer warns five minutes before signing out the local browser session. Taps, clicks, keyboard input and wheel scrolling reset it. Watching automatic score updates does not. Use Security to sign out other devices. It is not a server-side inactivity timeout. The SQL also checks the active Supabase session for each privileged request. The CSP allows inline styles for the existing animated dashboard and only hash-approved inline scripts. Update hashes deliberately when changing inline scripts.
 
 ## Local verification
 

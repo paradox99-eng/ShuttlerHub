@@ -60,11 +60,41 @@ with sync_playwright() as w:
     page.wait_for_function("!document.querySelector('#factorQR').hasAttribute('src')")
     assert page.evaluate("violations") == []
     assert not errors, errors
+    def idle(minutes):
+        page.evaluate("""m => {
+            localStorage.setItem("sh-admin-activity-mock",String(Date.now()-m*60000));
+            window.dispatchEvent(new Event("focus"));
+        }""",minutes)
+    idle(31)
+    assert page.locator("body.managing").count()
+    assert not page.is_visible("#idleWarning")
+    idle(355)
+    page.wait_for_selector("#idleWarning")
+    assert "5 minutes" in page.inner_text("#idleWarning")
+    page.click("#idleWarning button")
+    assert not page.is_visible("#idleWarning")
+    assert page.evaluate("Date.now()-Number(localStorage.getItem('sh-admin-activity-mock')) < 10000")
+    idle(359.5)
+    assert "less than a minute" in page.inner_text("#idleWarning")
     with page.expect_navigation():
-        page.evaluate("""localStorage.setItem('sh-admin-activity-mock',String(Date.now()-1800001));
-            window.dispatchEvent(new Event('focus'))""")
+        idle(360)
     page.wait_for_selector("#live article")
     assert not page.locator("body.managing").count()
+    # Resume a verified mock session while offline, then restore without OTP.
+    page.add_init_script("window.resumeAdmin = true; window.networkDown = true")
+    page.evaluate("localStorage.setItem('sh-admin-activity-mock',String(Date.now()-3600000))")
+    page.reload()
+    page.wait_for_selector('#login:text("Retry connection")')
+    assert not page.locator("body.managing").count()
+    assert not page.evaluate("window.logoutScope")
+    page.evaluate("window.networkDown=false;window.dispatchEvent(new Event('online'))")
+    page.wait_for_selector("body.managing")
+    page.wait_for_selector("#live article")
+    assert not page.evaluate("window.logoutScope")
+    page.click("#login")
+    page.wait_for_selector('#login:text("Admin login")')
+    assert page.evaluate("window.logoutScope") == "local"
+    assert not errors, errors
     browser.close()
 server.shutdown()
 print("CSP, CAPTCHA, authenticator and inactivity checks passed")

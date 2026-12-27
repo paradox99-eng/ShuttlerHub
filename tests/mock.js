@@ -1,6 +1,6 @@
 window.supabase = { createClient };
 function createClient() {
-  let signed = false, verified = false;
+  let signed = !!window.resumeAdmin, verified = signed;
   const state = {
     players: [
       "Aarav",
@@ -94,6 +94,7 @@ function createClient() {
         }
       },
       async getUser() {
+        if (window.networkDown) return {data:{user:null},error:Error("offline")};
         return { data: { user: signed && {id:"mock"} } };
       },
       async getSession() {
@@ -115,6 +116,7 @@ function createClient() {
           window.othersRevoked = true;
           return {};
         }
+        window.logoutScope = options?.scope || "global";
         signed = verified = false;
         return {};
       },
