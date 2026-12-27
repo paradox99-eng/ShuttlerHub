@@ -11,7 +11,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: actions/setup-node@v6
@@ -40,7 +40,7 @@ jobs:
           --health-cmd "pg_isready -U postgres -d club_test"
           --health-interval 5s --health-timeout 5s --health-retries 8
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Test access rules and recovery in a disposable database
