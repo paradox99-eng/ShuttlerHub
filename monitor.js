@@ -25,8 +25,9 @@ export function browserHealth() {
     $("backupStatus").textContent = due ?
       "Weekly backup due. Save a private copy and confirm below." :
       "Last confirmed here on " + new Date(saved).toLocaleDateString() + ".";
-    $("healthStatus").textContent = errors + " unexpected errors · " +
-      syncFailures + " failed score refreshes in this admin session.";
+    $("healthStatus").textContent = errors + " unexpected " + (errors === 1 ? "error" : "errors") +
+      " · " + syncFailures + " failed score " + (syncFailures === 1 ? "refresh" : "refreshes") +
+      " in this admin session.";
   }
   function report() {
     if (active) { errors++; render(); }

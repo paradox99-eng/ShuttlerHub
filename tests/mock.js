@@ -123,9 +123,10 @@ function createClient() {
       if (name === "is_shuttlerhub_admin") return { data: signed };
       if (!verified) return { error:{code:"42501"} };
       if (name === "club_security") {
+        if (window.checkUnavailable) return {error:Error("offline")};
         const devices = [{current:true,verified:true,platform:"Android",browser:"Chrome",started:new Date().toISOString()}];
         if (window.secondLogin && !window.othersRevoked)
-          devices.push({current:false,verified:true,platform:"Windows",browser:"Edge",started:window.secondLogin});
+          devices.push({current:false,verified:!window.incomplete,platform:"Windows",browser:"Edge",started:window.secondLogin});
         return {data:{devices,activity:args.include_activity ? [
           {kind:"Changed score",label:"Friday doubles",who:"You",object_type:"matches",happened_at:new Date().toISOString()},
           {kind:"Created",label:"Club singles",who:"You",object_type:"matches",happened_at:new Date().toISOString()}

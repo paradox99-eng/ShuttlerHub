@@ -28,6 +28,8 @@ function row(title, detail, current = false) {
 export function accountPanel(db, confirm, recheck, reload) {
   const panel = $("account"), alert = $("deviceAlert");
   const health = browserHealth();
+  let lastCheck = 0;
+  const checkFailed = "Device check failed. Refresh to retry.";
   let active = false, generation = 0, timer, reviewed = "", pending;
   function message(text) { $("accountMessage").textContent = text; }
   function resetFile() {
@@ -59,12 +61,14 @@ export function accountPanel(db, confirm, recheck, reload) {
   }
   async function refresh(background = false) {
     if (!active || document.hidden) return;
-    const request = background ? generation : ++generation;
+    const checkId = ++lastCheck;
+    const request = generation;
     const full = panel.open;
+    const outdated = () => !active || request !== generation || checkId !== lastCheck || full !== panel.open;
     health.render();
     try {
       const response = await db.rpc("club_security", {include_activity:full});
-      if (!active || request !== generation) return;
+      if (outdated()) return;
       if (response.error?.code === "42501") {
         stop();
         await recheck();
@@ -87,13 +91,13 @@ export function accountPanel(db, confirm, recheck, reload) {
           e.who + " · " + e.object_type + " · " + when(e.happened_at))));
         if (!activity.length) $("eventList").textContent = "No changes recorded yet.";
         $("accountBody").hidden = false;
-        if (!background) message("");
+        if (!background || $("accountMessage").textContent === checkFailed) message("");
       }
       alert.hidden = !other.length || reviewed === signature;
       if (!alert.hidden) alert.textContent = signInNotice(other);
     } catch {
-      if (!active || request !== generation) return;
-      if (full) message("Device check failed. Refresh to retry.");
+      if (outdated()) return;
+      if (full) message(checkFailed);
       else {
         alert.textContent = "Device check unavailable. Tap to retry.";
         alert.hidden = false;
@@ -102,6 +106,7 @@ export function accountPanel(db, confirm, recheck, reload) {
   }
   function open() {
     if (!active || panel.open) return;
+    alert.hidden = true;
     panel.showModal();
     message("Checking sessions…");
     refresh();
