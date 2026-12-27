@@ -8,6 +8,6 @@
   },
   "dependencies": {
     "@supabase/supabase-js": "2.50.0",
-    "three": "0.169.0"
+    "three": "0.188.0"
   }
 }
