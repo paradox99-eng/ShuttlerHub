@@ -296,3 +296,10 @@ html[data-still] body:not(.managing) :is(.club-album figure,.club-board,#scores>
 #factorQR {width:min(185px,100%);margin:auto;background:white;border:10px solid white;border-radius:12px}
 #factorCode {letter-spacing:.32em;text-align:center;font-size:22px;font-variant-numeric:tabular-nums}
 #captcha {margin-top:14px;overflow:auto}
+
+/* Keep the full-bleed court inside the viewport as the home tab slides in. */
+main:has(#overview:not([hidden])) {
+  width:100%;
+  padding-inline:max(0px,calc((100% - var(--width))/2));
+  overflow-x:clip;
+}
