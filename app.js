@@ -1,3 +1,4 @@
+import { accountPanel } from "./account.js";
 import { captcha, idleGuard } from "./security.js";
 import { displayStrip } from "./home.js";
 import { createHistory } from "./history.js";
@@ -852,7 +853,9 @@ $("auth").addEventListener("close", () => {
   authStep(false);
 });
 
+const account = accountPanel(db, confirmAction, () => session(), () => load());
 async function session(fresh = false) {
+  account.stop();
   const u = (await db.auth.getUser()).data.user;
   admin = false;
   guard.stop();
@@ -900,6 +903,7 @@ async function session(fresh = false) {
   }
   document.querySelectorAll("[data-admin]").forEach((e) => (e.hidden = !admin));
   showView(location.hash.slice(1) || "home");
+  if (admin) account.start();
   $("login").textContent = admin ? "Sign out" : "Admin login";
   await load();
 }

@@ -31,10 +31,9 @@ async function publishScripts(paths) {
 const sdk = "node_modules/@supabase/supabase-js/dist/umd/";
 const vendor = await publishScripts([
   sdk + "supabase.js",
-  sdk + "591.supabase.js",
 ]);
 const app = await publishScripts([
-  "app.js", "security.js",
+  "app.js", "security.js", "account.js",
   "data.js",
   "history.js",
   "standings.js",
@@ -58,7 +57,8 @@ const css =
   (await readFile("style.css", "utf8")) +
   (await readFile("motion.css", "utf8")) +
   (await readFile("home.css", "utf8")) +
-  (await readFile("honours.css", "utf8"));
+  (await readFile("honours.css", "utf8")) +
+  (await readFile("account.css", "utf8"));
 const shuttle = await readFile("flight.svg", "base64");
 const siteKey = process.env.TURNSTILE_SITE_KEY || "";
 if (siteKey && !/^[A-Za-z0-9_-]{10,100}$/.test(siteKey)) throw Error("Invalid Turnstile site key");

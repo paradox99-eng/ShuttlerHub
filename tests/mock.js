@@ -110,13 +110,34 @@ function createClient() {
         signed = true;
         return {};
       },
-      signOut() {
+      signOut(options) {
+        if (options?.scope === "others") {
+          window.othersRevoked = true;
+          return {};
+        }
         signed = verified = false;
         return {};
       },
     },
-    rpc() {
-      return { data: signed };
+    rpc(name, args) {
+      if (name === "is_shuttlerhub_admin") return { data: signed };
+      if (!verified) return { error:{code:"42501"} };
+      if (name === "club_security") {
+        const devices = [{current:true,verified:true,platform:"Android",browser:"Chrome",started:new Date().toISOString()}];
+        if (window.secondLogin && !window.othersRevoked)
+          devices.push({current:false,verified:true,platform:"Windows",browser:"Edge",started:window.secondLogin});
+        return {data:{devices,activity:args.include_activity ? [
+          {kind:"Changed score",label:"Friday doubles",who:"You",object_type:"matches",happened_at:new Date().toISOString()},
+          {kind:"Created",label:"Club singles",who:"You",object_type:"matches",happened_at:new Date().toISOString()}
+        ] : []}};
+      }
+      if (name === "club_export") return {data:{format:"shuttlerhub-v1",created:new Date().toISOString(),
+        players:state.players,matches:state.matches,tournaments:state.tournaments}};
+      if (name === "club_recover") {
+        window.recoverAttempts = (window.recoverAttempts || 0) + 1;
+        return {error:{message:"Club not empty"}};
+      }
+      return {error:Error("Unknown procedure")};
     },
     channel() {
       return {

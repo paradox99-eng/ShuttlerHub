@@ -118,6 +118,7 @@ with sync_playwright() as playwright:
     click('#allTime')
     click('#rankings a:text-is("Ziya")')
     assert page.url.endswith('#player/3')
+    page.wait_for_selector('#playerResults h2:text-is("Ziya")')
     assert 'Oldest game' in page.inner_text('#playerResults')
     click('nav [data-view=players]')
     click('[aria-label="Rename Ziya"]')
