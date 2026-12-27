@@ -1,0 +1,63 @@
+"""Exercise history-safe admin controls against tests/mock.js only."""
+from functools import partial
+from http.server import SimpleHTTPRequestHandler,ThreadingHTTPServer
+import os, threading
+from playwright.sync_api import sync_playwright
+
+server = ThreadingHTTPServer(("127.0.0.1",0),partial(SimpleHTTPRequestHandler,directory="dist"))
+threading.Thread(target=server.serve_forever,daemon=True).start()
+url = f"http://127.0.0.1:{server.server_port}/"
+with sync_playwright() as w:
+    b=w.chromium.launch(executable_path=os.getenv('CHROMIUM_PATH'))
+    p=b.new_page(has_touch=True,is_mobile=True,service_workers="block",reduced_motion="reduce",viewport=dict(width=390,height=844))
+    p.set_default_timeout(60000)
+    p.route("**/*",lambda r:r.fulfill(path="tests/mock.js",content_type="application/javascript") if r.request.url.endswith("/supabase.js") else r.continue_() if r.request.url.startswith(url) else r.abort())
+    p.add_init_script("window.secondLogin=new Date(Date.now()-300000).toISOString()")
+    p.goto(url+"#matches")
+    p.wait_for_selector("#live article")
+    assert not p.is_visible("#accountOpen")
+    p.click("#login")
+    p.fill("#email","club@example.org")
+    p.click("#sendButton")
+    p.fill("#otp","01234567")
+    p.click("#verifyButton")
+    p.fill("#factorCode","123456")
+    p.click("#factorSubmit")
+    p.click("#deviceAlert")
+    p.wait_for_selector("#deviceList li")
+    assert p.locator("#deviceList li").count()==2
+    assert "Friday doubles" in p.inner_text("#eventList")
+    for width,height in [(390,844),(1366,900)]:
+        p.set_viewport_size(dict(width=width,height=height))
+        assert p.evaluate("account.scrollWidth<=account.clientWidth")
+        if os.getenv("PREVIEW"):
+            p.screenshot(path=f"/tmp/security-{width}.png")
+    p.click("#revokeOthers")
+    p.click("#decisionAccept")
+    p.wait_for_selector("#revokeOthers",state="hidden")
+    assert p.locator("#deviceList li").count()==1
+    assert p.is_visible("#account")
+    with p.expect_download() as dl:
+        p.click("#clubExport")
+    import json
+    data=json.loads(dl.value.path().read_text())
+    assert set(data)=={"players","tournaments","matches","format","created"}
+    p.click("#recovery summary")
+    p.set_input_files("#backupFile",dict(name="bad.json",mimeType="application/json",buffer=b'{}'))
+    p.wait_for_selector("#accountMessage:text('Invalid club backup')")
+    assert not p.is_visible("#clubRecover")
+    p.set_input_files("#backupFile",str(dl.value.path()))
+    p.click("#clubRecover")
+    p.keyboard.press("Escape")
+    assert p.evaluate("!window.recoverAttempts")
+    p.click("#clubRecover")
+    p.click("#decisionAccept")
+    p.wait_for_selector("#accountMessage:text('empty club')")
+    assert p.evaluate("window.recoverAttempts===1")
+    p.click("#accountClose")
+    p.click("#login")
+    p.wait_for_selector("#accountOpen",state="hidden")
+    assert p.locator("#eventList li").count()==0
+    b.close()
+server.shutdown()
+print("Account checks passed")

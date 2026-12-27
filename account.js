@@ -1,0 +1,156 @@
+import { check } from "./data.js";
+
+const $ = id => document.getElementById(id);
+const when = value => new Date(value).toLocaleString([], { dateStyle:"medium", timeStyle:"short" });
+const tables = ["players", "tournaments", "matches"];
+
+export function backupSummary(data) {
+  if (data?.format !== "shuttlerhub-v1" || tables.some(t => !Array.isArray(data[t])) ||
+      !data.players.length || !Number.isFinite(Date.parse(data.created))) {
+    throw Error("Choose a valid ShuttlerHub backup with players.");
+  }
+  return when(data.created) + " · " + data.players.length + " players · " +
+    data.tournaments.length + " cups · " + data.matches.length + " matches";
+}
+
+function row(title, detail, current = false) {
+  const item = document.createElement("li");
+  const heading = document.createElement("strong");
+  heading.textContent = title;
+  const description = document.createElement("small");
+  description.textContent = detail;
+  item.append(heading, description);
+  item.toggleAttribute("data-current",current);
+  return item;
+}
+
+export function accountPanel(db, confirm, recheck, reload) {
+  const panel = $("account"), alert = $("deviceAlert");
+  let active = false, generation = 0, timer, reviewed = "", pending;
+  function message(text) { $("accountMessage").textContent = text; }
+  function resetFile() {
+    pending = null;
+    $("backupFile").value = "";
+    $("clubRecover").hidden = true;
+    $("recoverySummary").textContent = "";
+  }
+  function clear() {
+    generation++;
+    resetFile();
+    message("");
+    $("recovery").open = false;
+    $("deviceList").replaceChildren();
+    $("eventList").replaceChildren();
+    $("accountBody").hidden = true;
+  }
+  function stop() {
+    active = false;
+    clearInterval(timer);
+    reviewed = "";
+    alert.hidden = true;
+    panel.close();
+    clear();
+  }
+  async function refresh() {
+    if (!active || document.hidden) return;
+    const request = ++generation;
+    const full = panel.open;
+    try {
+      const response = await db.rpc("club_security", {include_activity:full});
+      if (!active || request !== generation) return;
+      if (response.error?.code === "42501") {
+        stop();
+        await recheck();
+        return;
+      }
+      const {devices, activity} = check(response);
+      const other = devices.filter(d => !d.current);
+      const signature = JSON.stringify(other);
+      if (full) {
+        reviewed = signature;
+        $("deviceList").replaceChildren(...devices.map(d => row(
+          d.browser + " · " + d.platform + (d.current ? " · This device" : ""),
+          (d.verified ? "2FA verified" : "2FA incomplete") + " · " + when(d.started), d.current
+        )));
+        $("revokeOthers").hidden = !other.length;
+        $("eventList").replaceChildren(...activity.map(e => row(e.kind + " · " + e.label,
+          e.who + " · " + e.object_type + " · " + when(e.happened_at))));
+        if (!activity.length) $("eventList").textContent = "No changes recorded yet.";
+        $("accountBody").hidden = false;
+        message("");
+      }
+      alert.hidden = !other.length || reviewed === signature;
+      if (!alert.hidden) alert.textContent = "Another sign-in detected · Review devices";
+    } catch {
+      if (full && active && request === generation)
+        message("Security details unavailable. Check your connection and Phase 2 database setup.");
+    }
+  }
+  function open() {
+    if (!active || panel.open) return;
+    panel.showModal();
+    message("Checking sessions…");
+    refresh();
+  }
+  alert.onclick = $("accountOpen").onclick = open;
+  $("deviceRefresh").onclick = refresh;
+  $("accountClose").onclick = () => panel.close();
+  panel.onclose = clear;
+  function monitor() { if (!panel.open) refresh(); }
+  document.addEventListener("visibilitychange", monitor);
+
+  $("revokeOthers").onclick = async () => {
+    if (!active || !await confirm("Sign out other sessions?", "This device stays signed in.",
+       "You’ll need to sign in again on every other device.", "Sign out others") || !active) return;
+    try {
+      check(await db.auth.signOut({scope:"others"}));
+      await refresh();
+    } catch { message("Could not sign out other devices. Refresh and retry."); }
+  };
+  $("clubExport").onclick = async () => {
+    if (!active) return;
+    const request = generation;
+    try {
+      const data = check(await db.rpc("club_export"));
+      if (!active || request !== generation || !panel.open) return;
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(new Blob([JSON.stringify(data)], {type:"application/json"}));
+      link.download = "ShuttlerHub-" + new Date().toISOString().replace(/[:.]/g,"-") + ".json";
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+      message("Download requested. Keep the backup private.");
+    } catch { message("Backup failed. Check your admin session and retry."); }
+  };
+  $("backupFile").onchange = async event => {
+    const file = event.target.files[0];
+    resetFile();
+    if (!file || !active) return;
+    const request = ++generation;
+    try {
+      const backup = JSON.parse(await file.text());
+      if (!active || request !== generation) return;
+      $("recoverySummary").textContent = backupSummary(backup);
+      pending = backup;
+      $("clubRecover").hidden = false;
+    } catch { message("Invalid club backup. No records changed."); }
+  };
+  $("clubRecover").onclick = async () => {
+    const data = pending;
+    if (!active || !data || !await confirm("Recover this club?", backupSummary(data),
+      "Only an empty club can be restored. Published matches will become visible.", "Restore backup") ||
+      !active || data !== pending) return;
+    resetFile();
+    try {
+      check(await db.rpc("club_recover", {backup:data}));
+      if (!active) return;
+      await reload();
+      await refresh();
+      message("Club restored.");
+    } catch { message("Check the club records. Recovery requires an empty club and a valid backup."); }
+  };
+  return {stop, start() {
+    active = true;
+    monitor();
+    timer = setInterval(monitor, 60000);
+  }};
+}

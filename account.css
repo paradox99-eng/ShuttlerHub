@@ -1,0 +1,23 @@
+
+#accountOpen {background:transparent;color:#bcfa48;font-size:14px;padding:8px}
+#account {width:min(550px,94vw);padding:clamp(16px,4vw,28px);overscroll-behavior:contain}
+#account .account-head {display:flex;align-items:center;justify-content:space-between;gap:12px}
+#account h2,#account h3 {margin:0}
+#account .account-head small {display:block;letter-spacing:.13em;margin:0 0 5px;color:var(--accent);font-size:11px}
+#accountClose {font-size:26px;width:44px;padding:0;color:var(--ink);background:var(--soft)}
+#account section {padding:20px 0;border-top:1px solid var(--line)}
+#account section:last-child {padding-bottom:0}
+#account p,#account li small {font-size:14px;color:var(--muted);line-height:1.5;display:block;margin:6px 0 12px}
+#account ul {padding:0;list-style:none;margin:12px 0}
+#account li {overflow-wrap:anywhere;padding:11px 14px;background:var(--soft);margin-bottom:6px;border-radius:12px;font-size:14px}
+#account li small {margin:2px 0 0;font-size:12px}
+#account li[data-current] {box-shadow:inset 3px 0 var(--accent)}
+#account button {min-height:42px;font-size:14px}
+#account #accountClose {font-size:24px}
+#account #deviceRefresh {background:transparent;color:var(--accent);padding:6px}
+#account #revokeOthers,#account #clubRecover {color:#ffddcc;background:#632d25}
+#account #accountMessage {color:var(--accent);margin:12px 0;position:sticky;top:0;background:var(--card);z-index:1}
+#account #accountMessage:empty {margin:7px}
+#account summary {margin-top:16px;cursor:pointer;font-size:14px}
+#deviceAlert {position:fixed;top:calc(var(--top,72px) + 10px);right:4vw;z-index:40;
+  width:min(340px,92vw);background:#ffdf99;color:#311c0c;box-shadow:0 10px 40px #0004;font-size:14px}
