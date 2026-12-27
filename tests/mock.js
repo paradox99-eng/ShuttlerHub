@@ -111,7 +111,7 @@ function createClient() {
         signed = true;
         return {};
       },
-      signOut(options) {
+      async signOut(options) {
         if (options?.scope === "others") {
           window.othersRevoked = true;
           return {};

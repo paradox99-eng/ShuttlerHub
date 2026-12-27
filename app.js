@@ -797,6 +797,8 @@ function idleWarning(minutes) {
 }
 const guard = idleGuard(() => {
   sessionVersion++;
+  checkingSession = true;
+  clearInterval(resendInterval);
   account.stop();
   admin = false;
   generation++;
@@ -805,9 +807,19 @@ const guard = idleGuard(() => {
   document.querySelectorAll("dialog[open]").forEach(node => node.close());
   // Discard private cards immediately, even if sign-out fails while offline.
   document.querySelector("main").replaceChildren("Session expired. Signing out…");
-  const reload = () => location.reload();
-  setTimeout(reload, 4000);
-  db.auth.signOut({scope:"local"}).then(reload, reload);
+  const retry = () => {
+    const main = document.querySelector("main");
+    main.replaceChildren("Session locked. Reconnect to finish signing out. ");
+    const button = el("button", "Retry sign out");
+    button.onclick = () => location.reload();
+    main.append(button);
+  };
+  const timeout = setTimeout(retry, 4000);
+  db.auth.signOut({scope:"local"}).then(({error}) => {
+    clearTimeout(timeout);
+    if (error) retry();
+    else location.reload();
+  }, retry);
 }, idleWarning);
 function clearFactor() {
   pendingFactor = null;
@@ -1033,7 +1045,7 @@ $("changeEmail").onclick = () => {
 $("closeAuth").onclick = () => {
   if (!busy) $("auth").close();
 };
-setInterval(resendTimer, 1000);
+const resendInterval = setInterval(resendTimer, 1000);
 $("verify").onsubmit = async (e) => {
   e.preventDefault();
   if (busy) return;

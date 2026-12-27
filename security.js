@@ -69,7 +69,9 @@ export function idleGuard(expire, warn) {
       expire();
       return;
     }
-    if (event?.isTrusted && inputs.includes(event.type)) {
+    // Keep the button under the finger until click, including keyboard activation.
+    const onWarning = event?.target?.closest?.("#idleWarning");
+    if (event?.isTrusted && inputs.includes(event.type) && (!onWarning || event.type === "click")) {
       last = now;
       try { localStorage.setItem(key, String(last)); } catch {}
     }
