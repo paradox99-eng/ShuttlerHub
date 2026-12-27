@@ -27,3 +27,13 @@
 }
 #account .backupActions {display:flex;flex-wrap:wrap;gap:8px}
 #account #confirmSaved {background:var(--soft);color:var(--ink);border:1px solid var(--line)}
+
+#idleWarning {
+  position:fixed;top:calc(env(safe-area-inset-top,0px) + 12px);left:50%;
+  transform:translateX(-50%);width:min(430px,94vw);box-sizing:border-box;
+  display:flex;align-items:center;gap:12px;z-index:1100;padding:12px 14px;
+  color:#fff;background:#102737;border:1px solid #ffbf57;border-radius:16px;
+  box-shadow:0 8px 24px #0004;font-size:14px;line-height:1.4;text-align:left;
+}
+#idleWarning span {flex:1}
+#idleWarning button {background:#c1fa52;color:#102639;min-height:44px;padding:10px 12px;font-size:14px}

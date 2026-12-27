@@ -772,7 +772,7 @@ async function load() {
   if (request === generation) snapshot = next;
 }
 function refresh() {
-  if (busy || document.hidden) return;
+  if (busy || document.hidden || retrySession || checkingSession) return;
   load().catch(() => {
     account.syncFailed();
     $("sync").textContent = "Reconnect pending";
@@ -781,7 +781,24 @@ function refresh() {
 }
 const challenge = captcha($("captcha"), $("captcha").dataset.sitekey, authMessage);
 let pendingFactor = null;
+function idleWarning(minutes) {
+  const warning = $("idleWarning");
+  if (!minutes) {
+    warning.hidden = true;
+    return;
+  }
+  // A modal sits above the rest of the page, including fixed elements.
+  const host = document.querySelector("dialog[open]") || document.body;
+  if (host !== warning.parentNode) host.append(warning);
+  warning.querySelector("span").textContent = minutes === 1
+    ? "Signing out in less than a minute."
+    : "Signing out in " + minutes + " minutes.";
+  warning.hidden = false;
+}
 const guard = idleGuard(() => {
+  sessionVersion++;
+  checkingSession = true;
+  clearInterval(resendInterval);
   account.stop();
   admin = false;
   generation++;
@@ -790,10 +807,20 @@ const guard = idleGuard(() => {
   document.querySelectorAll("dialog[open]").forEach(node => node.close());
   // Discard private cards immediately, even if sign-out fails while offline.
   document.querySelector("main").replaceChildren("Session expired. Signing out…");
-  const reload = () => location.reload();
-  setTimeout(reload, 4000);
-  db.auth.signOut({scope:"local"}).then(reload, reload);
-});
+  const retry = () => {
+    const main = document.querySelector("main");
+    main.replaceChildren("Session locked. Reconnect to finish signing out. ");
+    const button = el("button", "Retry sign out");
+    button.onclick = () => location.reload();
+    main.append(button);
+  };
+  const timeout = setTimeout(retry, 4000);
+  db.auth.signOut({scope:"local"}).then(({error}) => {
+    clearTimeout(timeout);
+    if (error) retry();
+    else location.reload();
+  }, retry);
+}, idleWarning);
 function clearFactor() {
   pendingFactor = null;
   $("factorCode").value = "";
@@ -836,8 +863,9 @@ $("factorForm").onsubmit = async event => {
     check(await db.auth.mfa.challengeAndVerify({
       factorId: pendingFactor, code: $("factorCode").value
     }));
-    await session(true);
-    say(admin ? "Signed in as administrator." : "No administrator access.");
+    clearFactor();
+    await session(Date.now());
+    if (!retrySession) say(admin ? "Signed in as administrator." : "No administrator access.");
   } catch {
     authMessage("Verification failed. Try a fresh authenticator code.", true);
   } finally {
@@ -856,19 +884,42 @@ $("auth").addEventListener("close", () => {
 });
 
 const account = accountPanel(db, confirmAction, () => session(), () => load());
-async function session(fresh = false) {
+let retrySession, retryTimer, checkingSession = false, sessionVersion = 0;
+function retryWhenOnline() {
+  if (retrySession && !document.hidden) retrySession();
+}
+window.addEventListener("online", retryWhenOnline);
+document.addEventListener("visibilitychange", retryWhenOnline);
+
+async function session(signedInAt = 0) {
+  const version = ++sessionVersion;
+  checkingSession = true;
+  clearTimeout(retryTimer);
+  retrySession = null;
   account.stop();
-  const u = (await db.auth.getUser()).data.user;
+  let verifiedId, unavailable = false;
+  try {
+    const {data, error} = await db.auth.getUser();
+    if (error && error.name !== "AuthSessionMissingError") throw error;
+    if (data?.user) {
+      const assurance = check(await db.auth.mfa.getAuthenticatorAssuranceLevel());
+      if (assurance.currentLevel === "aal2" && check(await db.rpc("is_shuttlerhub_admin"))) {
+        verifiedId = data.user.id;
+      } else if (version === sessionVersion) {
+        await db.auth.signOut({scope:"local"});
+      }
+    }
+  } catch (error) {
+    // A lost connection is not evidence of revocation. Keep controls locked.
+    if (error?.status !== 401 && error?.status !== 403) unavailable = true;
+  }
+  if (version !== sessionVersion) return;
+  checkingSession = false;
   admin = false;
   guard.stop();
-  if (u) {
-    const assurance = check(await db.auth.mfa.getAuthenticatorAssuranceLevel());
-    if (assurance.currentLevel === "aal2" && check(await db.rpc("is_shuttlerhub_admin"))) {
-      if (!guard.start(u.id, fresh)) return;
-      admin = true;
-    } else {
-      await db.auth.signOut({scope:"local"});
-    }
+  if (verifiedId) {
+    if (!guard.start(verifiedId, signedInAt)) return;
+    admin = true;
   }
   document.body.classList.toggle("managing", admin);
   $("auth").close();
@@ -907,12 +958,23 @@ async function session(fresh = false) {
   showView(location.hash.slice(1) || "home");
   if (admin) account.start();
   $("login").textContent = admin ? "Sign out" : "Admin login";
+  if (unavailable) {
+    $("sync").textContent = "Reconnecting…";
+    $("login").textContent = "Retry connection";
+    retrySession = () => {
+      if (version === sessionVersion) return session(signedInAt).catch(e => say(e.message));
+    };
+    retryTimer = setTimeout(retrySession, 15000);
+    say("Couldn’t check your session. Retrying automatically.");
+    return;
+  }
   await load();
 }
 $("login").onclick = () =>
   run(async () => {
+    if (retrySession) return retrySession();
     if (admin) {
-      check(await db.auth.signOut());
+      check(await db.auth.signOut({scope:"local"}));
       await session();
     } else {
       $("auth").showModal();
@@ -983,7 +1045,7 @@ $("changeEmail").onclick = () => {
 $("closeAuth").onclick = () => {
   if (!busy) $("auth").close();
 };
-setInterval(resendTimer, 1000);
+const resendInterval = setInterval(resendTimer, 1000);
 $("verify").onsubmit = async (e) => {
   e.preventDefault();
   if (busy) return;

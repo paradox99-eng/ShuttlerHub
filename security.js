@@ -43,12 +43,14 @@ export function captcha(container, siteKey, message) {
   };
 }
 
-export const idleLimit = 30 * 60 * 1000;
+const minute = 60_000;
+export const idleLimit = 6 * 60 * minute;
+export const warningTime = 5 * minute;
 
-// Track trusted interactions, never polling or token refreshes. Check elapsed
-// wall time on resume because phones can suspend background timers.
-export function idleGuard(expire) {
+// Recheck elapsed time when a phone wakes. Only real input renews the timer.
+export function idleGuard(expire, warn) {
   let key, last, timer;
+  const inputs = ["pointerdown", "keydown", "wheel", "click"];
   function read() {
     try { return Number(localStorage.getItem(key)) || last; }
     catch { return last; }
@@ -56,9 +58,10 @@ export function idleGuard(expire) {
   function stop() {
     clearTimeout(timer);
     key = null;
+    warn(0);
   }
   function check(event) {
-    if (!key) return;
+    if (!key || (event?.type === "storage" && event.key !== key)) return;
     last = read();
     const now = Date.now();
     if (!last || now < last || now - last >= idleLimit) {
@@ -66,21 +69,26 @@ export function idleGuard(expire) {
       expire();
       return;
     }
-    if (event?.isTrusted && ["pointerdown","keydown","wheel"].includes(event.type)) {
+    // Keep the button under the finger until click, including keyboard activation.
+    const onWarning = event?.target?.closest?.("#idleWarning");
+    if (event?.isTrusted && inputs.includes(event.type) && (!onWarning || event.type === "click")) {
       last = now;
       try { localStorage.setItem(key, String(last)); } catch {}
     }
+    const remaining = idleLimit - (now - last);
+    const minutes = remaining <= warningTime ? Math.ceil(remaining / minute) : 0;
+    warn(minutes);
     clearTimeout(timer);
-    timer = setTimeout(check, idleLimit - (now - last));
+    timer = setTimeout(check, minutes ? remaining - (minutes - 1) * minute : remaining - warningTime);
   }
-  for (const event of ["pointerdown","keydown","wheel","pageshow","focus","visibilitychange"])
+  for (const event of [...inputs, "pageshow", "focus", "visibilitychange", "storage", "online"])
     window.addEventListener(event, check, {capture:true, passive:true});
   return {
     stop,
-    start(id, fresh) {
+    start(id, signedInAt) {
       key = "sh-admin-activity-" + id;
-      last = fresh ? Date.now() : 0;
-      if (fresh) try { localStorage.setItem(key, String(last)); } catch {}
+      last = signedInAt;
+      if (signedInAt) try { localStorage.setItem(key, String(last)); } catch {}
       check();
       return !!key;
     }
