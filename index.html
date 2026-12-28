@@ -38,6 +38,29 @@
       content="https://shuttlerhub.vercel.app/shuttlerhub-preview.jpg"
     />
     <meta name="twitter:image:alt" content="ShuttlerHub badminton — Live scores, tournaments and rankings" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebSite",
+            "@id": "https://shuttlerhub.vercel.app/#website",
+            "name": "ShuttlerHub",
+            "url": "https://shuttlerhub.vercel.app/",
+            "inLanguage": "en"
+          },
+          {
+            "@type": "WebApplication",
+            "name": "ShuttlerHub",
+            "url": "https://shuttlerhub.vercel.app/",
+            "applicationCategory": "SportsApplication",
+            "operatingSystem": "Any",
+            "description": "Follow live badminton scores, singles and doubles tournaments, results and player rankings.",
+            "isPartOf": { "@id": "https://shuttlerhub.vercel.app/#website" }
+          }
+        ]
+      }
+    </script>
     <link rel="preconnect" href="https://frycdpwdfdmyqxjoxamf.supabase.co" crossorigin />
     <script defer src="/supabase.js"></script>
     <link rel="modulepreload" href="scoring.js" />
@@ -440,7 +463,7 @@
         <section id="sequence" aria-labelledby="featuredTitle">
           <div class="hero">
             <div class="stage" data-scene="rally" aria-hidden="true"></div>
-            <img class="flight" src="flight.svg" alt="" />
+            <img class="flight" fetchpriority="high" src="flight.svg" alt="" />
             <div class="intro">
               <p><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 8a6 6 0 0 0 0 8m8-8a6 6 0 0 1 0 8M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/></svg>Live badminton scores</p>
               <h1 id="featuredTitle">Who's <br/>playing <em>now?</em></h1>

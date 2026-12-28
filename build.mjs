@@ -9,6 +9,7 @@ for (const file of [
   "club-players.svg",
   "manifest.webmanifest",
   "offline.html",
+  "robots.txt", "sitemap.xml",
   "sw.js",
   "og-image.png",
   "shuttlerhub-preview.jpg",
@@ -33,7 +34,7 @@ const vendor = await publishScripts([
   sdk + "supabase.js",
 ]);
 const app = await publishScripts([
-  "app.js", "security.js", "account.js", "monitor.js",
+  "app.js", "seo.js", "security.js", "account.js", "monitor.js",
   "data.js",
   "history.js",
   "standings.js",
@@ -63,7 +64,14 @@ const css =
 const shuttle = await readFile("flight.svg", "base64");
 const siteKey = process.env.TURNSTILE_SITE_KEY || "";
 if (siteKey && !/^[A-Za-z0-9_-]{10,100}$/.test(siteKey)) throw Error("Invalid Turnstile site key");
+const verification = process.env.GOOGLE_SITE_VERIFICATION || "";
+if (verification && !/^[A-Za-z0-9_-]{10,256}$/.test(verification)) {
+  throw Error("GOOGLE_SITE_VERIFICATION must contain just the verification token");
+}
 const page = (await readFile("index.html", "utf8"))
+  .replace("<head>", verification
+    ? '<head>\n    <meta name="google-site-verification" content="' + verification + '" />'
+    : "<head>")
   .replace('data-sitekey=""', 'data-sitekey="' + siteKey + '"')
   .replace(
     '<link rel="stylesheet" href="style.css" />',
@@ -75,10 +83,9 @@ const page = (await readFile("index.html", "utf8"))
   )
   .replace('src="/supabase.js"', 'src="' + vendor + '/supabase.js"')
   .replace('src="app.js"', 'src="' + app + '/app.js"')
-  .replace(
-    "</head>",
-    '<link rel="modulepreload" href="' + app + '/motion.js" /></head>',
-  )
+  .replace("</head>", ["motion", "data", "club", "standings", "seo"]
+    .map(name => '<link rel="modulepreload" href="' + app + '/' + name + '.js" />')
+    .join("") + "</head>")
   .replace('href="scoring.js"', 'href="' + app + '/scoring.js"');
 // Keep the exact opener, early theme and service worker scripts CSP-safe.
 const config = JSON.parse(await readFile("vercel.json", "utf8"));
