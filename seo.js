@@ -1,18 +1,19 @@
-// Hash views share a single canonical document. Only use published records here.
-const views = {
-  matches: ["Live badminton matches", "Watch singles and doubles scores, see who serves next and follow each game as it happens."],
-  tournaments: ["Badminton tournaments and brackets", "Follow singles and doubles knockout cups from the opening round to the final."],
-  history: ["Badminton results", "Search completed badminton matches by player and share a scorecard with your club."],
-  rankings: ["Badminton player rankings", "Compare weekly and all-time club standings and explore recent results for each player."],
-  player: ["Player results", "Explore the latest published badminton results for this player."],
-  match: ["Match scoreboard", "Follow a shared badminton match and view its game scores."],
-};
+import { metadata } from "./pages.js";
 
 const description = document.querySelector('meta[name="description"]');
-const home = [document.title, description.content];
+const canonical = document.querySelector('link[rel="canonical"]');
 
 export function updateMetadata(view, record) {
-  let [title, summary] = views[view] ?? home;
+  const base = metadata(view);
+  let { title, summary } = base;
+  if (canonical && canonical.href !== base.url) canonical.href = base.url;
+  for (const [tag, value] of Object.entries({
+    "og:url": base.url, "og:title": title, "og:description": summary,
+    "twitter:title": title, "twitter:description": summary,
+  })) {
+    const node = document.querySelector(`meta[property="${tag}"],meta[name="${tag}"]`);
+    if (node && node.content !== value) node.content = value;
+  }
   if (view === "match" && record) {
     const teams = record.team_a.join(" / ") + " vs " + record.team_b.join(" / ");
     title = teams + " — " + record.name;
@@ -21,7 +22,7 @@ export function updateMetadata(view, record) {
     title = record.name + " — Badminton results";
     summary = "See the last five published matches for " + record.name + ", including opponents and game scores.";
   }
-  const next = views[view] ? title + " | ShuttlerHub" : title;
+  const next = record ? title + " | ShuttlerHub" : title;
   if (document.title !== next) document.title = next;
   if (description.content !== summary) description.content = summary;
 }

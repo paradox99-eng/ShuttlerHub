@@ -24,6 +24,7 @@ jobs:
       - run: python -m pip install playwright==1.56.0
       - run: echo "CHROMIUM_PATH=$(command -v google-chrome)" >> "$GITHUB_ENV"
       - run: python tests/assets.py
+      - run: python tests/routes.py
       - run: python tests/security.py
       - run: python tests/account.py
   database:
