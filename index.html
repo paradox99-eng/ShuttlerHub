@@ -400,7 +400,7 @@
 <!-- end ShuttlerHub opener -->
     <header>
       <div class="bar">
-        <a class="brand" href="#home"
+        <a class="brand" href="/" data-route="home"
           ><img src="/icon.svg" width="39" height="39" alt="" />Shuttler<span>Hub</span></a
         >
         <nav class="navigation" aria-label="Main navigation">
@@ -503,11 +503,11 @@
           <h2 id="albumTitle">Around the club</h2>
           <div>
             <figure>
-              <img src="club-court.svg" alt="" width="640" height="240" />
+              <img src="/club-court.svg" alt="" width="640" height="240" />
               <figcaption>Our court</figcaption>
             </figure>
             <figure>
-              <img src="club-players.svg" alt="" width="640" height="240" />
+              <img src="/club-players.svg" alt="" width="640" height="240" />
               <figcaption>Our players</figcaption>
             </figure>
           </div>
@@ -734,6 +734,7 @@
           <h2>Live matches</h2>
           <span id="sync" role="status">Connecting…</span>
         </div>
+        <p class="page-info">Follow each rally in singles and doubles. Open a scoreboard to see the serve and game scores.</p>
         <div id="live" class="grid">
           <div class="skeleton" aria-label="Loading matches"></div>
         </div>
@@ -743,6 +744,7 @@
           <h2>Match history</h2>
           <span id="resultCount" role="status"></span>
         </div>
+        <p class="page-info">Find a player’s completed matches and share a scorecard from the results.</p>
         <div class="result-search" role="search" aria-label="Match history">
           <svg aria-hidden="true" viewBox="0 0 24 24">
             <circle cx="10" cy="10" r="7"></circle>
@@ -765,7 +767,7 @@
         <div id="playerResults"></div>
       </section>
       <section hidden data-page="rankings">
-        <div class="spotlight"><div><small>SHUTTLERHUB / LEADERBOARD</small><h2>Player rankings</h2><p>Standings based on public match wins.</p></div>
+        <div class="spotlight"><div><small>SHUTTLERHUB / LEADERBOARD</small><h2>Player rankings</h2><p>Compare weekly and all-time wins. Select a player for their last five results.</p></div>
  <div class="stage" data-scene="podium" aria-hidden="true"><svg aria-hidden="true" viewBox="0 0 24 24">
               <path d="M3 21V10h6v11zM9 21V3h6v18zM15 21V7h6v14z" /></svg></div></div>
         <div class="period" role="group" aria-label="Leaderboard period">
@@ -777,7 +779,7 @@
         <div id="rankings"></div>
       </section>
       <section hidden data-page="tournaments">
-        <div class="spotlight"><div><small>SHUTTLERHUB / CUPS</small><h2>Tournaments</h2><p>Follow the draw from first round to final.</p></div>
+        <div class="spotlight"><div><small>SHUTTLERHUB / CUPS</small><h2>Tournaments</h2><p>Follow singles and doubles knockout draws from the first round to the final.</p></div>
  <div class="stage" data-scene="trophy" aria-hidden="true"><svg aria-hidden="true" viewBox="0 0 24 24">
               <path
                 d="M6 3h12v5a6 6 0 0 1-12 0zM6 5H2q0 7 5 7M18 5h4q0 7-5 7M12 14v6M8 21h8"
@@ -877,8 +879,14 @@
       </div>
     </dialog>
     <footer>
+      <nav aria-label="Explore badminton" class="public-links">
+        <a href="/live/" data-route="matches">Live scores</a>
+        <a href="/tournaments/" data-route="tournaments">Tournaments</a>
+        <a href="/results/" data-route="history">Results</a>
+        <a href="/rankings/" data-route="rankings">Rankings</a>
+      </nav>
       <div class="footer-inner">
-        <a href="#home">ShuttlerHub</a>
+        <a href="/" data-route="home">ShuttlerHub</a>
         <button id="accountOpen" data-admin hidden>Security</button>
         <button id="login" type="button">Admin login</button>
       </div>

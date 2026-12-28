@@ -1,3 +1,4 @@
+import { paths, routeFor } from "./pages.js";
 import { accountPanel } from "./account.js";
 import { captcha, idleGuard } from "./security.js";
 import { displayStrip } from "./home.js";
@@ -684,7 +685,7 @@ const results = createHistory({ card, empty });
 async function load() {
   const request = ++generation;
   // Only admins need brackets in the background for automatic round progression.
-  const needCups = admin || location.hash === "#tournaments";
+  const needCups = admin || routeFor(location) === "tournaments";
   const { matches, cups, players, archived } = await loadClub(
     db, admin, needCups, () => request === generation,
   );
@@ -962,7 +963,7 @@ async function session(signedInAt = 0) {
     for (const id of ["statHistory", "statLive", "statRank"]) setStat(id);
   }
   document.querySelectorAll("[data-admin]").forEach((e) => (e.hidden = !admin));
-  showView(location.hash.slice(1) || "home");
+  showView(routeFor(location));
   if (admin) account.start();
   $("login").textContent = admin ? "Sign out" : "Admin login";
   if (unavailable) {
@@ -1282,22 +1283,35 @@ function showView(view, switching = false) {
   syncScene();
 }
 function navigate(view) {
-  location.hash = view;
-  showView(view, true);
+  const path = Object.hasOwn(paths, view) ? paths[view] : "/#" + view;
+  if (location.pathname + location.hash !== path)
+    window.history.pushState(null, "", path);
   $("auth").close();
+  onRouteChange();
   window.scrollTo(0, 0);
 }
-document
-  .querySelectorAll("[data-view]")
-  .forEach((e) => (e.onclick = () => navigate(e.dataset.view)));
-window.addEventListener("hashchange", () => {
+document.querySelectorAll("[data-view]").forEach(e => {
+  e.onclick = () => navigate(e.dataset.view);
+});
+document.querySelectorAll("a[data-route]").forEach(link => {
+  link.onclick = event => {
+    if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    navigate(link.dataset.route);
+  };
+});
+
+function onRouteChange() {
   if (decision.open) decision.close("cancel");
   overlay.close();
   $("resultDialog").close();
-  showView(location.hash.slice(1), true);
+  const view = routeFor(location);
+  showView(view, true);
   if (/^#(player|match)\//.test(location.hash)) window.scrollTo(0, 0);
-  if (!admin && location.hash === "#tournaments") refresh();
-});
+  if (!admin && view === "tournaments") refresh();
+}
+// Back, forward and native fragment links all trigger popstate.
+window.addEventListener("popstate", onRouteChange);
 let theme = "dark";
 try {
   theme = localStorage.getItem("shuttlerhub-theme") || "dark";
@@ -1315,7 +1329,7 @@ $("theme").onclick = () => {
     localStorage.setItem("shuttlerhub-theme", theme);
   } catch {}
 };
-showView("home");
+showView(routeFor(location));
 
 async function advanceCup(t, matches) {
   const rows = pendingFixtures(t, matches);

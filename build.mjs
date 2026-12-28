@@ -1,3 +1,4 @@
+import { metadata, paths, origin } from "./pages.js";
 import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 
@@ -34,7 +35,7 @@ const vendor = await publishScripts([
   sdk + "supabase.js",
 ]);
 const app = await publishScripts([
-  "app.js", "seo.js", "security.js", "account.js", "monitor.js",
+  "app.js", "pages.js", "seo.js", "security.js", "account.js", "monitor.js",
   "data.js",
   "history.js",
   "standings.js",
@@ -83,7 +84,7 @@ const page = (await readFile("index.html", "utf8"))
   )
   .replace('src="/supabase.js"', 'src="' + vendor + '/supabase.js"')
   .replace('src="app.js"', 'src="' + app + '/app.js"')
-  .replace("</head>", ["motion", "data", "club", "standings", "seo"]
+  .replace("</head>", ["motion", "data", "club", "standings", "seo", "pages"]
     .map(name => '<link rel="modulepreload" href="' + app + '/' + name + '.js" />')
     .join("") + "</head>")
   .replace('href="scoring.js"', 'href="' + app + '/scoring.js"');
@@ -95,3 +96,26 @@ for (const [, source] of page.matchAll(/<script>([\s\S]*?)<\/script>/g)) {
   if (!policy.includes("'sha256-" + digest + "'")) throw Error("Update CSP for inline script: " + digest);
 }
 await writeFile("dist/index.html", page);
+
+// Serve useful HTML before the live feed connects. Keep all scores client-side.
+for (const [view, path] of Object.entries(paths)) {
+  if (view === "home") continue;
+  const { title, summary, url } = metadata(view);
+  const schema = {
+    "@context": "https://schema.org", "@type": "CollectionPage",
+    name: title, description: summary, url,
+    isPartOf: { "@type": "WebSite", "@id": origin + "/#website", name: "ShuttlerHub", url: origin + "/" },
+  };
+  const html = page
+    .replace(/<!-- ShuttlerHub opener:[\s\S]*?<!-- end ShuttlerHub opener -->/, "")
+    .replace('<section id="overview"', '<section hidden id="overview"')
+    .replace(`<section hidden data-page="${view}">`, `<section data-page="${view}">`)
+    .replace(/<title>.*?<\/title>/, "<title>" + title + "</title>")
+    .replace(/(<link rel="canonical" href=")[^"]+/, "$1" + url)
+    .replace(/(<meta\s+(?:name|property)="(description|og:description|twitter:description|og:title|twitter:title|og:url)"\s+content=")[^"]+/g,
+      (_, prefix, tag) => prefix + (tag === "og:url" ? url : tag.endsWith("title") ? title : summary))
+    .replace(/<script type="application\/ld\+json">[\s\S]*?<\/script>/,
+      '<script type="application/ld+json">' + JSON.stringify(schema) + '</script>');
+  await mkdir("dist" + path, { recursive: true });
+  await writeFile("dist" + path + "index.html", html);
+}
