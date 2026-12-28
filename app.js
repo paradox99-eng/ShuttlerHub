@@ -5,7 +5,7 @@ import { createHistory } from "./history.js";
 import { check, loadClub } from "./data.js";
 import { standings, findPlayer } from "./standings.js";
 import { clubDay, dateLabel, matchInfo, recentResults, rematchRow, weekBounds, weekMatches } from "./club.js";
-import { showResult } from "./result-image.js";
+import { updateMetadata } from "./seo.js";
 import { renderPodium, drawCup, updatePaths, resetTrees } from "./honours.js";
 import { pendingFixtures } from "./cups.js";
 import { screenWakeLock } from "./wake.js";
@@ -533,7 +533,10 @@ function card(m, expanded = false) {
     }
   }
   if (m.published) {
-    if (s.winner) n.append(btn("Result image", () => showResult(m)));
+    if (s.winner) n.append(btn("Result image", async () => {
+      const { showResult } = await import("./result-image.js");
+      return showResult(m);
+    }));
     const share = el("button", navigator.share ? "Share match" : "Copy link");
     share.className = "share-match";
     share.onclick = () => shareMatch(m);
@@ -626,11 +629,13 @@ function renderSharedMatch() {
     target.replaceChildren();
     return;
   }
+  updateMetadata("match");
   if (!publicMatches) {
     target.textContent = "Loading…";
     return;
   }
   const match = publicMatches.find((m) => matchRoute(m) === route);
+  updateMetadata("match", match);
   target.replaceChildren(
     match ? card(match) : empty("Match unavailable", "Check the link or browse live matches.", "matches"),
   );
@@ -640,6 +645,7 @@ function renderPlayer() {
   const box = $("playerResults");
   box.replaceChildren();
   if (!location.hash.startsWith("#player/")) return;
+  updateMetadata("player");
   if (!publicMatches) {
     box.textContent = "Loading…";
     return;
@@ -652,6 +658,7 @@ function renderPlayer() {
     box.append(empty("No public results", "Check the player name in Rankings.", "rankings"));
     return;
   }
+  updateMetadata("player", player);
   box.append(el("h2", player.name), el("p", "Last five completed public matches"));
   for (const match of recent) {
     const state = score(match);
@@ -1252,12 +1259,14 @@ let currentView;
 function showView(view, switching = false) {
   scoringId = null;
   if (view.startsWith("player/")) view = "player";
+  else if (view === "player") view = "home";
   if (view.startsWith("match/")) view = "match";
   else if (view === "match") view = "home";
-  renderSharedMatch();
-  renderPlayer();
   if (!pages.includes(view) || (!admin && ["players", "create"].includes(view)))
     view = "home";
+  if (view !== "match" && view !== "player") updateMetadata(view);
+  renderSharedMatch();
+  renderPlayer();
   document
     .querySelectorAll("[data-page]")
     .forEach((e) => (e.hidden = e.dataset.page !== view));

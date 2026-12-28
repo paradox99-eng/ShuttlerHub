@@ -148,10 +148,19 @@ function start() {
 // Start the shuttle formation only after the opener finishes or is tapped.
 const featured = document.getElementById("featured");
 let scoreWaitExpired = false;
+let warmed = false;
 const scoreObserver = new MutationObserver(startWhenVisible);
 const openerObserver = new MutationObserver(startWhenVisible);
 function startWhenVisible() {
-  if (document.getElementById("si")) return;
+  if (document.getElementById("si")) {
+    // Only warm the home animation after scores arrive.
+    if (featured.firstElementChild && !lowData && !document.hidden && current === hero &&
+        (!location.hash || location.hash === "#home") && !warmed) {
+      warmed = true;
+      (lightweight ? import("./lite.js") : import("./arena.js")).catch(() => {});
+    }
+    return;
+  }
   if (!featured.firstElementChild && !scoreWaitExpired) return;
   clearTimeout(scoreTimeout);
   scoreObserver.disconnect();
@@ -165,8 +174,6 @@ const scoreTimeout = setTimeout(() => {
 scoreObserver.observe(featured, { childList: true });
 if (document.getElementById("si")) {
   openerObserver.observe(document.body, { childList: true });
-  // Warm the module cache without starting a second animation behind the opener.
-  if (!lowData) (lightweight ? import("./lite.js") : import("./arena.js")).catch(() => {});
 }
 startWhenVisible();
 function updateScroll(){

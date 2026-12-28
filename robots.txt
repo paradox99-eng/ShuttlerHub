@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://shuttlerhub.vercel.app/sitemap.xml
